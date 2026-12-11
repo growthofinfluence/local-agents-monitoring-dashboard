@@ -1,0 +1,5 @@
+config.py
+titles.py
+*.bak-*
+__pycache__/
+.DS_Store
