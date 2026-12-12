@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GOI Agents</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#f4f5f9; --panel:#ffffff; --panel2:#f9fafc; --line:#e6e8ef; --ink:#0D1B4B; --body:#4a5068; --muted:#8a90a6;
@@ -41,7 +39,7 @@ main{max-width:1380px;margin:0 auto;padding:22px 24px 60px}
 h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin:26px 0 12px;display:flex;align-items:center;gap:10px}
 h2::after{content:"";flex:1;height:2px;background:var(--gold);opacity:.55;border-radius:2px}
 h2 .count{color:var(--muted);font-weight:600}
-.live{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.live{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .lcard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--run);border-radius:14px;padding:13px 15px;box-shadow:var(--shadow);cursor:pointer}
 .lcard.inter{border-left-color:var(--gold)}
 .lcard .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -63,7 +61,7 @@ h2 .count{color:var(--muted);font-weight:600}
 .areas{display:flex;gap:6px;flex-wrap:wrap}
 .areas button{border:1px solid var(--line);background:var(--panel)}
 .areas button.on{border-color:var(--gold);background:var(--gold-soft);color:var(--ink)}
-.grid{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}
 .table{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
 .grp{padding:9px 16px;background:var(--panel2);border-top:1px solid var(--line);font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
 .grp:first-child{border-top:0}
@@ -131,7 +129,20 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 .toast.bad{background:var(--fail);color:#fff}
 .act{font-size:11.5px;padding:5px 0;border-top:1px dashed var(--line);color:var(--body)}
 .act:first-of-type{border-top:0}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;margin-bottom:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px;margin-bottom:6px}
+.sect{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:18px 0 2px;padding:10px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--gold)}
+.sect.admin{border-left-color:var(--muted)}
+.sect b{font-size:16px;color:var(--ink);letter-spacing:.02em}
+.sect span{font-size:12.5px;color:var(--muted)}
+.sect .warn{color:var(--fail);font-weight:700}
+.halves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.halves>div{min-width:0}
+.halves h3{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);margin:0 0 8px;display:flex;gap:8px;align-items:center}
+.halves h3 i{width:10px;height:10px;border-radius:3px;background:var(--gold);display:inline-block}
+.halves h3.a i{background:var(--muted)}
+.halves .live{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.why{font-size:12px;color:var(--fail);font-weight:600}
+.ll.calm{color:var(--muted)}
 .cgrp{grid-column:1/-1;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:10px 0 -2px;display:flex;justify-content:space-between}
 .jc{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px 15px 12px;cursor:pointer;display:flex;flex-direction:column;gap:9px;transition:border-color .12s,transform .12s}
 .jc:hover{border-color:var(--gold);transform:translateY(-1px)}
@@ -142,10 +153,13 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 .jc .meta{font-size:12px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
 .jc .meta b{color:var(--body);font-weight:600}
 .kp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kp .cell{background:var(--panel2);border-radius:12px;padding:8px 11px}
-.kp .v{font-size:24px;font-weight:700;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
-.kp .u{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.kp .w{font-size:10.5px;color:var(--gold);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.kp .t{background:var(--panel2);border-radius:12px;padding:9px 12px;min-width:0}
+.kp .t.key{grid-column:1/3;border-left:3px solid var(--gold)}
+.kp .t .w{font-size:11px;color:var(--ink);font-weight:700;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp .t .v{font-size:26px;font-weight:700;color:var(--ink);line-height:1.15;font-variant-numeric:tabular-nums}
+.kp .t:not(.key) .v{font-size:20px}
+.kp .t .u{font-size:11.5px;color:var(--muted)} .kp .t .u b{color:var(--body)}
+.kp .t.bad .v{color:var(--fail)}
 .mini{display:flex;flex-wrap:wrap;gap:5px}
 .mini span{font-size:11.5px;background:var(--panel2);border-radius:50px;padding:3px 9px;color:var(--body);white-space:nowrap}
 .mini span b{color:var(--ink);font-variant-numeric:tabular-nums}
@@ -160,7 +174,8 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 .err-banner{display:none;background:var(--fail-soft);color:var(--fail);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:600}
 @media (max-width:1100px){.grid{grid-template-columns:1fr}.side{position:static}.kpis{grid-template-columns:repeat(3,1fr)}
   .row{grid-template-columns:16px 1fr 100px 90px 96px;}.row .c4,.row .c5,.row .ll{display:none}}
-@media (max-width:600px){main{padding:16px}.kpis{grid-template-columns:repeat(2,1fr)}header{padding:12px 16px}}
+@media (max-width:900px){.halves{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){main{padding:16px}.grid{grid-template-columns:minmax(0,1fr)}.toolbar .search{min-width:0;width:100%}.kpis{grid-template-columns:repeat(2,1fr)}header{padding:12px 16px}}
 </style>
 </head>
 <body>
@@ -182,12 +197,12 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
   </div>
 
   <h2 id="live-h">Live now <span class="count" id="live-count"></span></h2>
-  <div class="live" id="live"></div>
+  <div class="halves"><div><h3 class="g"><i></i>Growth <span class="muted" id="live-gc"></span></h3><div class="live" id="live-g"></div></div><div><h3 class="a"><i></i>Admin <span class="muted" id="live-ac"></span></h3><div class="live" id="live-a"></div></div></div>
 
   <h2 id="sessions-h">Claude Code sessions <span class="count" id="ses-count"></span></h2>
   <div class="live" id="ses"></div>
 
-  <h2>All jobs <span class="count" id="jobs-count"></span></h2>
+  <h2>All jobs: Growth and Admin <span class="count" id="jobs-count"></span></h2>
   <div class="toolbar">
     <input class="search" id="q" placeholder="Search jobs, scripts, descriptions…" autocomplete="off">
     <div class="seg" id="seg">
@@ -248,45 +263,55 @@ function render(){
   $("#lock").innerHTML=L&&L.job?`<span class="d" style="background:#F5A623"></span>Chrome: ${esc(L.job.replace(/^com\.goi\./,""))}`:`<span class="d" style="background:#7a84a8"></span>Chrome free`;
   // live
   const byJob={};S.sessions.forEach(x=>{if(x.job)(byJob[x.job]=byJob[x.job]||[]).push(x)});
-  let cards=run.map(j=>{const s=(byJob[j.label]||[])[0];return `<div class="lcard" data-l="${esc(j.label)}"><div class="t"><span class="nm">${esc(j.name)}</span><span class="el" data-since="${j.running_for??""}">${j.running_for!=null?dur(j.running_for):"running"}</span></div>
+  const liveG=[],liveA=[];
+  run.forEach(j=>{const s=(byJob[j.label]||[])[0];const h=`<div class="lcard" data-l="${esc(j.label)}"><div class="t"><span class="nm">${esc(j.name)}</span><span class="el" data-since="${j.running_for??""}">${j.running_for!=null?dur(j.running_for):"running"}</span></div>
     <div class="sub"><span class="tag g">job</span> ${esc(j.area)} · ${esc(j.schedule)}${s&&s.model?" · "+esc(s.model.replace("claude-","")):""}</div>
-    <div class="task">${esc(s&&s.task?s.task:(j.last_line||j.note))}</div><div class="mini" style="margin-top:7px">${(()=>{const k=keyK(j);return `<span>${esc(k.name)} <b>${fmt(k.d24)}</b> today · <b>${fmt(k.d7)}</b> 7 d</span>`})()}</div>${j.self?"":`<div class="acts"><button class="btn sm danger" data-act="stop" data-label="${esc(j.label)}">${j.schedule==="always on"?"↻ Restart":"■ Stop this run"}</button><button class="btn sm" data-act="pause" data-label="${esc(j.label)}">⏸ Pause job</button></div>`}</div>`});
-  S.sessions.filter(x=>!x.job&&x.kind!=="interactive").forEach(x=>{cards.push(`<div class="lcard"><div class="t"><span class="nm">Headless Claude run</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
+    <div class="task">${esc(s&&s.task?s.task:(j.last_line||j.note))}</div><div class="mini" style="margin-top:7px"><span>${liveK(j)}</span></div>${j.self?"":`<div class="acts"><button class="btn sm danger" data-act="stop" data-label="${esc(j.label)}">${j.schedule==="always on"?"↻ Restart":"■ Stop this run"}</button><button class="btn sm" data-act="pause" data-label="${esc(j.label)}">⏸ Pause job</button></div>`}</div>`;(j.group==="growth"?liveG:liveA).push(h)});
+  S.sessions.filter(x=>!x.job&&x.kind!=="interactive").forEach(x=>{liveA.push(`<div class="lcard"><div class="t"><span class="nm">Headless Claude run</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
     <div class="sub"><span class="tag">${x.kind}</span> started ${started(x.elapsed)} · pid ${x.pid}</div><div class="sub">${esc(x.cwd||"")}</div><div class="task">${esc(x.task||"")}</div><div class="acts"><button class="btn sm danger" data-act="session_stop" data-pid="${x.pid}" data-kind="${x.kind}">■ End session</button></div></div>`)});
   const ses=S.sessions.filter(x=>!x.job&&x.kind==="interactive").sort((a,b)=>a.elapsed-b.elapsed);
   $("#ses").innerHTML=ses.map(x=>`<div class="lcard inter"><div class="t"><span class="nm" title="${esc(x.title)}">${esc(x.title)}</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
     <div class="sub"><span class="tag">${x.state==="busy"?"working":x.state||"open"}</span> started ${started(x.elapsed)} · pid ${x.pid}</div><div class="sub">${esc(x.cwd||"")}</div>
     <div class="task">${esc(x.last_prompt?"Last asked: "+x.last_prompt:"")}</div><div class="acts"><button class="btn sm danger" data-act="session_stop" data-pid="${x.pid}" data-kind="${x.kind}">■ End session</button></div></div>`).join("")||`<div class="empty">No Claude Code sessions open.</div>`;
   $("#ses-count").textContent=ses.length;
-  $("#live").innerHTML=cards.join("")||`<div class="empty">Nothing running right now.</div>`;
-  $("#live-count").textContent=`${cards.length} running`;
+  $("#live-g").innerHTML=liveG.join("")||`<div class="empty">No growth job running this minute.</div>`;
+  $("#live-a").innerHTML=liveA.join("")||`<div class="empty">No admin job running this minute.</div>`;
+  $("#live-gc").textContent=liveG.length+" running";$("#live-ac").textContent=liveA.length+" running";
+  $("#live-count").textContent=`${liveG.length+liveA.length} running`;
   // areas
   const areas=["All",...[...new Set(S.jobs.map(j=>j.area))].sort()];
   $("#areas").innerHTML=areas.map(a=>`<button data-a="${esc(a)}" class="${a===filt.area?"on":""}">${esc(a)} <span class="muted">${a==="All"?S.jobs.length:S.jobs.filter(j=>j.area===a).length}</span></button>`).join("");
   // table
   const js=jobsFiltered();$("#jobs-count").textContent=js.length+" shown";
-  const groups={};js.forEach(j=>(groups[j.area]=groups[j.area]||[]).push(j));
+  const groups={};js.forEach(j=>{const k=(j.group==="growth"?"0":"1")+"|"+j.area;(groups[k]=groups[k]||[]).push(j)});
+  const GN={"0":"Growth","1":"Admin"}, sectHead=(gk,list,cls)=>{const need=list.filter(needsMe).length;
+    return `<div class="${cls} ${gk==="1"?"admin":""}"><b>${GN[gk]}</b><span>${gk==="0"?"Finds, sends, posts and replies: leads, conversations, bids, views":"Keeps our systems, data and checks running"} · ${list.length} jobs</span>${need?`<span class="warn">${need} need attention</span>`:""}</div>`};
+  const inGrp=gk=>js.filter(j=>(j.group==="growth"?"0":"1")===gk);
   const order={running:0,failed:1,paused:2,idle:3,disabled:4,"not loaded":5};
   let h=`<div class="row hdrow"><span></span><span>Job</span><span>Schedule</span><span>Last run</span><span>Next</span><span>Today</span><span>Latest output</span><span></span></div>`;
-  Object.keys(groups).sort().forEach(g=>{
-    const list=groups[g].sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name));
+  let lastG=null;
+  Object.keys(groups).sort().forEach(gk=>{const [G,g]=gk.split("|");
+    if(G!==lastG){lastG=G;h+=sectHead(G,inGrp(G),"sect")}
+    const list=groups[gk].sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name));
     const gc=list.reduce((s,j)=>s+j.cost_today,0);
     h+=`<div class="grp"><span>${esc(g)} · ${list.length}</span><span>${gc?"$"+gc.toFixed(2):""}</span></div>`;
-    list.forEach(j=>{const bad=/error|fail|traceback|denied|timed out/i.test(j.last_line);
+    list.forEach(j=>{const bad=j.status==="failed";
       h+=`<div class="row ${openLabel===j.label?"sel":""}" data-l="${esc(j.label)}" title="${esc(j.status)}"><span class="dot ${statusCls(j.status)}"></span>
       <span class="nm">${esc(j.name)}</span><span class="c muted">${esc(j.schedule)}</span>
       <span class="c">${j.status==="running"?'<b style="color:var(--run)">running</b>':ago(j.last)}</span>
       <span class="c c4">${j.status==="paused"?'<b style="color:var(--gold)">paused</b>':j.status==="disabled"?'<span class="muted">off</span>':until(j.next)}</span>
       <span class="c c5 cost">${j.cost_today?"$"+j.cost_today.toFixed(2):'<span class="muted">–</span>'}</span>
-      <span class="ll mono ${bad||j.status==="failed"?"err":""}">${esc(j.last_line)}</span>
+      <span class="ll mono ${bad?"err":""}">${esc(j.last_line)}</span>
       <span class="qa">${quick(j)}</span></div>`})});
   $("#table").innerHTML=js.length?h:`<div class="empty">No job matches.</div>`;
   let ch="";
-  if(sortBy==="busy"){ch=[...js].sort((a,b)=>busyScore(b)-busyScore(a)).map(card).join("")}
-  else Object.keys(groups).sort().forEach(g=>{const list=groups[g].sort((a,b)=>order[a.status]-order[b.status]||busyScore(b)-busyScore(a));
+  if(sortBy==="busy"){["0","1"].forEach(G=>{const l=inGrp(G);if(l.length)ch+=sectHead(G,l,"sect")+l.sort((a,b)=>busyScore(b)-busyScore(a)).map(card).join("")})}
+  else{let lastC=null;Object.keys(groups).sort().forEach(gk=>{const [G,g]=gk.split("|");
+    if(G!==lastC){lastC=G;ch+=sectHead(G,inGrp(G),"sect")}
+    const list=groups[gk].sort((a,b)=>order[a.status]-order[b.status]||busyScore(b)-busyScore(a));
     const g24=list.reduce((s,j)=>s+(j.activity.runs24||0),0);
-    ch+=`<div class="cgrp"><span>${esc(g)} · ${list.length}</span><span>${g24} runs in 24 h</span></div>`+list.map(card).join("")});
-  if(partial())ch+=`<div class="cgrp" style="text-transform:none;letter-spacing:0;font-weight:500">Key numbers come from each agent's own log, 7 days back. Plain run counts for jobs without a KPI come from the monitor's run ledger, which started ${new Date(S.ledger_since*1000).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, so they say "since" until a full week is in.</div>`;
+    ch+=`<div class="cgrp"><span>${esc(g)} · ${list.length}</span></div>`+list.map(card).join("")})}
+  if(partial())ch+=`<div class="cgrp" style="text-transform:none;letter-spacing:0;font-weight:500">Each card shows what the job achieved, read from its own log: counts for the last 24 hours and 7 days, or a latest reading with its age. The gold-edged tile is the headline. Jobs that write no countable result show runs that finished without error, counted by the monitor's run ledger, which started ${new Date(S.ledger_since*1000).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, so they say "since" until a full week is in.</div>`;
   $("#cards").innerHTML=js.length?ch:`<div class="empty">No job matches.</div>`;
   $("#cards").style.display=view==="cards"?"grid":"none";$("#table").style.display=view==="table"?"block":"none";
   // next
@@ -305,25 +330,35 @@ const money=n=>n?"$"+(n>=100?n.toFixed(0):n.toFixed(2)):"–";
 function partial(){return S&&S.ledger_since&&(nowS()-S.ledger_since)<7*86400}
 function sinceTxt(){return new Date(S.ledger_since*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
 function sinceDay(){const d=new Date(S.ledger_since*1000);return d.toLocaleDateString([],{day:"numeric",month:"short"})}
-function keyK(j){const a=j.activity;if(a.kpis&&a.kpis.length)return {name:a.kpis[0].name,d24:a.kpis[0].d24,d7:a.kpis[0].d7,u24:a.kpis[0].name,u7:a.kpis[0].name};
-  const age=nowS()-S.ledger_since, led=a.runs_from==="ledger";
-  return {name:"runs",d24:a.runs24,d7:a.runs7,u24:led&&age<86400?"runs since "+sinceTxt():"runs",u7:led&&age<7*86400?"runs since "+sinceDay():"runs"}}
-function busyScore(j){const a=j.activity;return (a.kpis[0]?.d7||0)*3+(a.runs7||0)+a.cost7*5}
+function liveK(j){const a=j.activity,k=a.kpis&&a.kpis[0];if(!k)return `runs <b>${fmt(a.runs24)}</b> in 24 h`;
+  return k.snap?`${esc(k.name)} <b>${fmt(k.d24)}</b> (latest)`:`${esc(k.name)} <b>${fmt(k.d24)}</b> in 24 h · <b>${fmt(k.d7)}</b> in 7 days`}
+function needsMe(j){return j.status==="failed"||(j.activity.fails24||0)>0}
+function keyK(j){const a=j.activity;if(a.kpis&&a.kpis.length)return {name:a.kpis[0].name,d24:a.kpis[0].d24,d7:a.kpis[0].d7};
+  return {name:"runs",d24:a.runs24,d7:a.runs7}}
+function busyScore(j){const a=j.activity,k=a.kpis[0];return (k&&!k.snap?(k.d7||0)*3:0)+(a.runs7||0)+a.cost7*5}
+function agoT(t){return t?ago(t):""}
+function tile(x,i){const stale=x.snap&&x.at&&nowS()-x.at>8*86400;
+  const w=`<div class="w" title="${esc(x.name)}">${esc(x.name)}</div>`;
+  if(x.snap)return `<div class="t ${i?"":"key"}" ${stale?'style="opacity:.6"':""}>${w}<div class="v">${fmt(x.d24)}</div><div class="u">${stale?"old reading":"latest reading"}${x.at?" · "+agoT(x.at):""}</div></div>`;
+  if(x.d24==null&&x.d7==null)return `<div class="t ${i?"":"key"}">${w}<div class="v">–</div><div class="u">this log has no dates, so it can't be counted</div></div>`;
+  return `<div class="t ${i?"":"key"}">${w}<div class="v">${fmt(x.d24)} <span class="u">in 24 h</span></div><div class="u"><b>${fmt(x.d7)}</b> in 7 days</div></div>`;
+}
 function card(j){
-  const a=j.activity,k=keyK(j),bad=/error|fail|traceback|denied|timed out/i.test(j.last_line)||j.status==="failed";
+  const a=j.activity,bad=j.status==="failed";
   const est=a.runs_from==="ledger"&&partial();
+  let tiles;
+  if(a.kpis.length)tiles=a.kpis.slice(0,3).map(tile).join("");
+  else{const ok24=Math.max(0,(a.runs24||0)-a.fails24),ok7=Math.max(0,(a.runs7||0)-a.fails7),sick=a.fails24>0;
+    tiles=`<div class="t key ${sick?"bad":""}"><div class="w">Runs that finished without error</div><div class="v">${a.runs24?ok24+" of "+a.runs24:'<span class="u">no runs yet</span>'} ${a.runs24?'<span class="u">in 24 h</span>':""}</div><div class="u"><b>${a.runs7?ok7+" of "+a.runs7:"no runs"}</b> in 7 days${est?" (counted since "+sinceDay()+")":""}</div></div>`}
   const chips=[];
-  if(a.kpis.length)chips.push(`<span>runs <b>${fmt(a.runs24)}</b> · <b>${fmt(a.runs7)}</b>${est?" since "+sinceDay():""}</span>`);
-  a.kpis.slice(1).forEach(x=>chips.push(`<span>${esc(x.name)} <b>${fmt(x.d24)}</b> · <b>${fmt(x.d7)}</b></span>`));
-  if(a.cost7)chips.push(`<span>spend <b>${money(a.cost24)}</b> · <b>${money(a.cost7)}</b></span>`);
-  if(a.fails7)chips.push(`<span class="bad">failed runs <b>${a.fails24}</b> · <b>${a.fails7}</b></span>`);
+  if(a.cost7)chips.push(`<span>Claude spend <b>${money(a.cost24)}</b> today · <b>${money(a.cost7)}</b> in 7 days</span>`);
+  if(a.fails7&&a.kpis.length)chips.push(`<span class="bad">failed runs <b>${a.fails24}</b> · <b>${a.fails7}</b></span>`);
   return `<div class="jc ${statusCls(j.status)}" data-l="${esc(j.label)}">
     <div class="top"><span class="dot ${statusCls(j.status)}"></span><span class="nm">${esc(j.name)}</span><span class="qa">${quick(j)}</span></div>
     <div class="meta"><b>${esc(j.schedule)}</b>·<span>${j.status==="running"?'<b style="color:var(--run)">running now</b>':"last "+ago(j.last)}</span>${j.next&&j.status!=="paused"?"·<span>next "+until(j.next)+"</span>":""}${j.status==="paused"?'·<b style="color:var(--gold)">paused</b>':""}</div>
-    <div class="kp"><div class="cell"><div class="w">Last 24 h</div><div class="v">${fmt(k.d24)}</div><div class="u">${esc(k.u24)}</div></div>
-      <div class="cell"><div class="w">Last 7 days</div><div class="v">${fmt(k.d7)}</div><div class="u">${esc(k.u7)}</div></div></div>
+    <div class="kp">${tiles}</div>
     ${chips.length?`<div class="mini">${chips.join("")}</div>`:""}
-    <div class="ll mono ${bad?"err":""}">${esc(j.last_line||"no output yet")}</div></div>`;
+    ${bad?`<div class="why">Last run failed${j.exit!=null?" (exit "+esc(j.exit)+")":""}. Open the card for the log.</div><div class="ll mono err">${esc(j.last_line||"")}</div>`:""}</div>`;
 }
 function quick(j){
   if(j.self)return "";
@@ -376,7 +411,7 @@ function openDrawer(label,refresh){
   const ses=S.sessions.filter(s=>s.job===label);
   const log=j.log_tail.map(l=>{const c=/error|fail|traceback|denied|timed out|skipped/i.test(l)?"e":(/exit 0|quiet|ok\b|done/i.test(l)?"ok":"");return `<span class="${c}">${esc(l)}</span>`}).join("\n");
   const A=j.activity, est=A.runs_from==="ledger"&&partial();
-  const rowsA=[["Runs"+(est?" (since "+sinceDay()+" "+sinceTxt()+")":""),A.runs24,A.runs7],...A.kpis.map(x=>[x.name,x.d24,x.d7])];
+  const rowsA=[["Runs"+(est?" (since "+sinceDay()+" "+sinceTxt()+")":""),A.runs24,A.runs7],...A.kpis.map(x=>x.snap?[x.name+" (latest reading)",fmt(x.d24),x.at?"read "+agoT(x.at):"–"]:[x.name,x.d24,x.d7])];
   if(A.fails7)rowsA.push(["Failed runs",A.fails24,A.fails7]);
   if(A.cost7)rowsA.push(["Agent spend",money(A.cost24),money(A.cost7)]);
   const actT=`<table class="act-t"><tr><th>Activity</th><th>Last 24 h</th><th>Last 7 days</th></tr>${rowsA.map(r=>`<tr><td>${esc(r[0])}</td><td>${typeof r[1]==="number"||r[1]==null?fmt(r[1]):r[1]}</td><td>${typeof r[2]==="number"||r[2]==null?fmt(r[2]):r[2]}</td></tr>`).join("")}</table>`;

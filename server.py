@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""GOI Agents Monitor: a read-only, local-only view of every agent and scheduled job on this Mac.
+"""Agents monitor: a local-only view of every launchd agent and Claude Code session on this Mac.
 
-Serves http://127.0.0.1:8787/ (bound to localhost only). The page polls /api/state every 5 seconds.
-Reads launchd, ps, log files and the cost ledger. Since 2026-12-11 it also runs a small set of actions on POST /api/action: run now, stop the current run, pause, resume,
-open log, show in Finder, end a Claude session. Actions need the per-start token embedded in the page plus a same-origin
-Origin header, only touch com.goi launchd jobs or live claude processes, and are logged to goi-agents-monitor-actions.log.
-A read-only-by-default window over every launchd agent on this Mac.
+Serves http://127.0.0.1:8787/ (bound to localhost only). The page polls /api/state every few seconds.
+Reads launchd, ps, log files and an optional cost ledger. A small set of actions runs on POST /api/action: run now,
+stop the current run, pause, resume, open log, show in Finder, end a Claude session. Actions need the per-start token
+embedded in the page plus a same-origin Origin header, only touch launchd jobs whose label starts with LABEL_PREFIX or
+live claude processes, and are logged to ~/Library/Logs/goi-agents-monitor-actions.log.
 """
 import datetime as dt
 import glob
@@ -30,15 +30,21 @@ PORT = int(os.environ.get("GOI_MONITOR_PORT", "8787"))
 AGENTS_DIR = os.path.join(HOME, "Library/LaunchAgents")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
-    from config import AREAS, TITLES, REGISTER
+    from config import AREAS, TITLES, REGISTER, GROWTH
 except ImportError:          # no config.py: generic defaults, see config.example.py
-    AREAS, TITLES, REGISTER = [], {}, ""
+    AREAS, TITLES, REGISTER, GROWTH = [], {}, "", set()
 
-COSTS_DIR = os.path.join(HOME, ".goi-funding-costs")
-BROWSER_LOCK = os.path.join(HOME, ".goi-browser-lock")
+try:
+    import config as _cfg
+except ImportError:
+    _cfg = None
+# Settings with defaults; override any of them in config.py.
+LABEL_PREFIX = getattr(_cfg, "LABEL_PREFIX", "com.goi")           # launchd labels this monitor shows and may touch
+COSTS_DIR = os.path.expanduser(getattr(_cfg, "COSTS_DIR", "~/.goi-funding-costs"))   # optional *.jsonl cost ledger
+BROWSER_LOCK = os.path.expanduser(getattr(_cfg, "BROWSER_LOCK", "~/.goi-browser-lock"))  # optional shared Chrome lock
 UID = os.getuid()
 TOKEN = secrets.token_urlsafe(24)
-SELF_LABEL = "com.goi.agents-monitor"
+SELF_LABEL = LABEL_PREFIX + ".agents-monitor"
 ACTION_LOG = os.path.join(HOME, "Library/Logs/goi-agents-monitor-actions.log")
 ORIGINS = {f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"}
 
@@ -62,7 +68,7 @@ def area_of(label):
 def nice_name(label):
     if label in TITLES:
         return TITLES[label]
-    n = re.sub(r"^com\.goi[-.]", "", label).replace("goi-brain.", "GOI Brain ")
+    n = re.sub("^" + re.escape(LABEL_PREFIX) + "[-.]", "", label).replace("goi-brain.", "GOI Brain ")
     n = n.replace(".", " · ").replace("-", " ")
     return n[:1].upper() + n[1:]
 
@@ -326,7 +332,7 @@ def state():
     ledger, since = kpis.ledger_counts()
     cwin = kpis.costs_window(COSTS_DIR)
     jobs, job_pids = [], {}
-    files = sorted(glob.glob(os.path.join(AGENTS_DIR, "com.goi*.plist")))
+    files = sorted(glob.glob(os.path.join(AGENTS_DIR, LABEL_PREFIX + "*.plist")))
     for f in files:
         try:
             p = plistlib.load(open(f, "rb"))
@@ -375,7 +381,7 @@ def state():
         args = p.get("ProgramArguments") or [p.get("Program", "")]
         script = next((a for a in reversed(args) if "/" in a and not a.startswith("-")), " ".join(args))
         jobs.append({
-            "label": label, "name": nice_name(label), "area": area_of(label), "status": st,
+            "label": label, "name": nice_name(label), "area": area_of(label), "group": "growth" if label in GROWTH else "admin", "status": st,
             "exit": info["status"] if info else None, "pid": pid, "running_for": running_for,
             "schedule": schedule_text(p), "last": last, "next": nxt, "log": log.replace(HOME, "~"),
             "last_line": lines[-1][:300] if lines else "", "log_tail": lines[-30:],
@@ -392,7 +398,7 @@ def state():
 
 # ---------- actions ----------
 def plist_path(label):
-    for f in glob.glob(os.path.join(AGENTS_DIR, "com.goi*.plist")):
+    for f in glob.glob(os.path.join(AGENTS_DIR, LABEL_PREFIX + "*.plist")):
         try:
             if (plistlib.load(open(f, "rb")).get("Label") or os.path.basename(f)[:-6]) == label:
                 return f
@@ -549,5 +555,5 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    kpis.start_ledger(lambda: [os.path.basename(f)[:-6] for f in glob.glob(os.path.join(AGENTS_DIR, "com.goi*.plist"))])
+    kpis.start_ledger(lambda: [os.path.basename(f)[:-6] for f in glob.glob(os.path.join(AGENTS_DIR, LABEL_PREFIX + "*.plist"))])
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

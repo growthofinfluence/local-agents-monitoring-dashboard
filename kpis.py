@@ -1,4 +1,4 @@
-"""Activity numbers for the GOI Agents monitor .
+"""Activity numbers for the agents monitor: what each job achieved in the last 24 hours and 7 days.
 
 Two sources, both local to this Mac:
 1. Runs: a background thread reads launchd's own run counter (`launchctl print`, field "runs") for every com.goi job
@@ -30,37 +30,104 @@ try:
 except ImportError:
     KPI = {}
 
-DATE_RE = re.compile(r"(20\d\d-\d\d-\d\d)[ T](\d\d:\d\d(?::\d\d)?)")
+# A line's own time must sit near its start (first 40 characters); dates later in a line are content, not the
+# line's time. ISO times with Z or an offset are converted from that zone; others are local (Athens).
+DATE_RE = re.compile(r"(20\d\d-\d\d-\d\d)[ T](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?")
 DAY_RE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")      # date without a time: counted at 12:00 that day
+UNIX_RE = re.compile(r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +(\d{1,2}) "
+                     r"(\d\d:\d\d:\d\d) \S+ (20\d\d)")   # the shell's `date` output
+CLOCK_RE = re.compile(r"^\W{0,3}(\d\d):(\d\d)(?::(\d\d))?\b")   # a clock time alone: joins the last date seen
+MON = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
+HEAD = 40
 _cache = {}
 
 
+def _stamp(raw, cur):
+    """(epoch, own) for one line: own=True when the line carries its own time."""
+    head = raw[:HEAD]
+    m = DATE_RE.search(head)
+    if m:
+        z = m.group(3)
+        iso = m.group(1) + "T" + m.group(2)
+        if z:
+            iso += "+00:00" if z == "Z" else (z if ":" in z else z[:3] + ":" + z[3:])
+        return dt.datetime.fromisoformat(iso).timestamp(), True
+    m = UNIX_RE.search(raw[:60])
+    if m:
+        return dt.datetime(int(m.group(4)), MON[m.group(1)], int(m.group(2)),
+                           *map(int, m.group(3).split(":"))).timestamp(), True
+    m, c = DAY_RE.search(head), CLOCK_RE.search(raw)
+    if m and c:                     # "23:05:03 self check 2026-12-11": clock first, date later
+        return dt.datetime.fromisoformat(f"{m.group(1)} {c.group(1)}:{c.group(2)}:{c.group(3) or '00'}").timestamp(), True
+    if m:
+        if cur and dt.datetime.fromtimestamp(cur).strftime("%Y-%m-%d") == m.group(1):
+            return cur, True        # same day as the timed line above: keep that time, not noon
+        return dt.datetime.fromisoformat(m.group(1) + " 12:00").timestamp(), True
+    m = CLOCK_RE.search(raw)
+    if m and cur:
+        base = dt.datetime.fromtimestamp(cur)
+        t = base.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=int(m.group(3) or 0))
+        if t < base - dt.timedelta(hours=1):        # the clock wrapped past midnight
+            t += dt.timedelta(days=1)
+        return t.timestamp(), True
+    return cur, False
+
+
+def _read_tail(path, size):
+    with open(path, "rb") as f:
+        if size > 6_000_000:
+            f.seek(size - 6_000_000)
+        return f.read().decode("utf-8", "replace").splitlines()
+
+
 def _lines_with_time(path):
-    """[(epoch, line)] for a log, cached by mtime and size. Undated lines take the last date seen above them."""
+    """{"lines": [(epoch, line, own)], "undated": bool, "mtime": float}, cached by mtime and size.
+    Lines without their own time take the time of the last dated line above them. Lines before any date are
+    dropped. A log with no dates at all is "undated": every line takes the file's modified time, and only
+    latest-reading KPIs are read from it (counts would put old lines in today)."""
     try:
         st = os.stat(path)
     except OSError:
-        return []
+        return {"lines": [], "undated": False, "mtime": None}
     key = (path, st.st_mtime, st.st_size)
     if _cache.get(path, (None,))[0] == key:
         return _cache[path][1]
+    now = time.time()
     out, cur = [], None
-    with open(path, "rb") as f:
-        if st.st_size > 6_000_000:
-            f.seek(st.st_size - 6_000_000)
-        for raw in f.read().decode("utf-8", "replace").splitlines():
-            m = DATE_RE.search(raw)
-            d = None if m else DAY_RE.search(raw)
-            try:
-                if m:
-                    cur = dt.datetime.fromisoformat(m.group(1) + " " + m.group(2)).timestamp()
-                elif d:
-                    cur = min(dt.datetime.fromisoformat(d.group(1) + " 12:00").timestamp(), time.time())
-            except ValueError:
-                pass
-            if cur:
-                out.append((cur, raw))
-    _cache[path] = (key, out)
+    raws = _read_tail(path, st.st_size)
+    for raw in raws:
+        try:
+            t, own = _stamp(raw, cur)
+        except (ValueError, OverflowError):
+            t, own = cur, False
+        if own:
+            t = min(t, now)          # a future date never counts as now-or-later
+            cur = t
+        if t:
+            out.append((t, raw, own))
+    res = {"lines": out, "undated": False, "mtime": st.st_mtime}
+    if not out:
+        res = {"lines": [(st.st_mtime, r, False) for r in raws[-2000:]], "undated": True, "mtime": st.st_mtime}
+    _cache[path] = (key, res)
+    return res
+
+
+def _logs(cfg, log):
+    """The job's log file(s). A pattern with * means: the newest matching file (e.g. a nightly report)."""
+    import glob
+    paths = cfg.get("log") or log
+    paths = paths if isinstance(paths, (list, tuple)) else [paths]
+    out = []
+    for p in paths:
+        if not p:
+            continue
+        p = os.path.expanduser(p)
+        if "*" in p:
+            hits = sorted(glob.glob(p))
+            if hits:
+                out.append(hits[-1])
+        else:
+            out.append(p)
     return out
 
 
@@ -74,21 +141,59 @@ def _agg(k, hits):
 
 def log_kpis(label, log):
     cfg = KPI.get(label)
-    if not cfg or not log:
+    if not cfg:
         return None
-    lines = _lines_with_time(log)
+    files = [_lines_with_time(p) for p in _logs(cfg, log)]
+    if not any(f["lines"] for f in files):
+        files = [{"lines": [], "undated": False, "mtime": None}]
+    undated = all(f["undated"] for f in files if f["lines"]) and any(f["lines"] for f in files)
+    lines = sorted((l for f in files for l in f["lines"]), key=lambda x: x[0])
+    mtime = max((f["mtime"] or 0) for f in files) or None
     now = time.time()
-    res = {"kpis": [], "runs24": None, "runs7": None}
+    res = {"kpis": [], "runs24": None, "runs7": None, "undated": undated}
+    for k in cfg["kpis"]:
+        e = {"name": k["name"]}
+        if k.get("hint"):
+            e["hint"] = k["hint"]
+        if k.get("after"):          # matches since the last line matching "after" (one report's findings)
+            ar = re.compile(k["after"])
+            idx = [i for i, (_, l, _) in enumerate(lines) if ar.search(l)]
+            if idx:
+                part = lines[idx[-1]:]
+                e.update(snap=True, d24=sum(1 for _, l, _ in part if k["re"].search(l)), d7=None, at=part[0][0])
+                e["d7"] = e["d24"]
+            else:
+                e.update(snap=True, d24=None, d7=None, at=None)
+            res["kpis"].append(e)
+            continue
+        if k["agg"] == "last":      # latest reading in the log, whatever its age
+            val, at, last_own = None, None, -1
+            for i, (t, l, own) in enumerate(lines):
+                if own:
+                    last_own = i
+                m = k["re"].search(l)
+                if m:
+                    val, at, mi, mown = int(m.group(1)), t, i, own
+            if val is not None and not mown and last_own < mi and mtime:
+                at = mtime          # an undated reading at the end of the log was written when the file was
+            e.update(snap=True, d24=val, d7=val, at=at)
+        res["kpis"].append(e)
     for name, span in (("24", 86400), ("7", 7 * 86400)):
-        win = [l for t, l in lines if now - t <= span]
-        if cfg.get("runs"):
+        win = [l for t, l, _ in lines if now - t <= span]
+        if cfg.get("runs") and not undated:
             rr = re.compile(cfg["runs"])
             res["runs" + name] = sum(1 for l in win if rr.search(l))
         for i, k in enumerate(cfg["kpis"]):
-            hits = [m for m in (k["re"].search(l) for l in win) if m]
-            if len(res["kpis"]) <= i:
-                res["kpis"].append({"name": k["name"]})
-            res["kpis"][i]["d" + name] = _agg(k, hits)
+            if k["agg"] == "last" or k.get("after"):
+                continue
+            if undated:
+                res["kpis"][i]["d" + name] = None
+                continue
+            if k["agg"] == "sum":
+                res["kpis"][i]["d" + name] = sum(int(m.group(1)) for l in win for m in k["re"].finditer(l))
+            else:
+                hits = [m for m in (k["re"].search(l) for l in win) if m]
+                res["kpis"][i]["d" + name] = _agg(k, hits)
     return res
 
 
