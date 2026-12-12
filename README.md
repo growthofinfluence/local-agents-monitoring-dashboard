@@ -28,3 +28,14 @@ To keep it alive, point a launchd job at `run.sh` (`KeepAlive`, `RunAtLoad`).
 Copy `config.example.py` to `config.py` (git-ignored) to set the label prefix, area groups, plain-language titles, the Growth list, a descriptions file and per-job KPIs. Without it the monitor shows auto-generated names and run counts only. Run history starts when the monitor first runs (`~/.goi-agents-monitor/runs.jsonl`). Port: `GOI_MONITOR_PORT`.
 
 Stop it: `launchctl bootout gui/$(id -u)/<your launchd label>`.
+
+## Card layout (2026-12)
+
+Each card shows only what you need to monitor: a status word (OK, Running, Needs me, Problem, Failed, Paused), the
+title, one line saying what needs you, the headline KPI (the first KPI that is not an alert) and at most one more
+tile, then a footer with the last and next run. Everything else is in the drawer that opens on click.
+KPI options: `alert=True` (red when above 0), `needs=True` (gold, counts toward "Need attention"), `after=` (count
+since a marker line), `log=` (path, list, or a `*` pattern for the newest file), `undated`, `all_files`. Aggregations:
+`sum`, `count`, `occ` (every match on every line), `items`, `last`, `lastsum`.
+The server builds the page data once every 5 seconds in the background, keeps launchd run counters across restarts
+(`~/.goi-agents-monitor/counters.json`) and parses only the new part of growing logs.

@@ -31,11 +31,11 @@ except ImportError:
     KPI = {}
 
 # A line's own time must sit near its start (first 40 characters); dates later in a line are content, not the
-# line's time. ISO times with Z or an offset are converted from that zone; others are local (Athens).
+# line's time. ISO times with Z or an offset are converted from that zone; others are local time.
 DATE_RE = re.compile(r"(20\d\d-\d\d-\d\d)[ T](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?")
 DAY_RE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")      # date without a time: counted at 12:00 that day
 UNIX_RE = re.compile(r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +(\d{1,2}) "
-                     r"(\d\d:\d\d:\d\d) \S+ (20\d\d)")   # the shell's `date` output
+                     r"(\d\d:\d\d:\d\d) (\S+) (20\d\d)")   # the shell's `date` output
 CLOCK_RE = re.compile(r"^\W{0,3}(\d\d):(\d\d)(?::(\d\d))?\b")   # a clock time alone: joins the last date seen
 MON = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 HEAD = 40
@@ -54,15 +54,19 @@ def _stamp(raw, cur):
         return dt.datetime.fromisoformat(iso).timestamp(), True
     m = UNIX_RE.search(raw[:60])
     if m:
-        return dt.datetime(int(m.group(4)), MON[m.group(1)], int(m.group(2)),
-                           *map(int, m.group(3).split(":"))).timestamp(), True
+        d = dt.datetime(int(m.group(5)), MON[m.group(1)], int(m.group(2)), *map(int, m.group(3).split(":")))
+        if m.group(4) in ("UTC", "GMT"):     # `date -u`
+            d = d.replace(tzinfo=dt.timezone.utc)
+        return d.timestamp(), True
     m, c = DAY_RE.search(head), CLOCK_RE.search(raw)
     if m and c:                     # "23:05:03 self check 2026-12-11": clock first, date later
-        return dt.datetime.fromisoformat(f"{m.group(1)} {c.group(1)}:{c.group(2)}:{c.group(3) or '00'}").timestamp(), True
+        t = dt.datetime.fromisoformat(f"{m.group(1)} {c.group(1)}:{c.group(2)}:{c.group(3) or '00'}").timestamp()
+        return (cur, False) if cur and t < cur - 3600 else (t, True)   # an older date is content
     if m:
         if cur and dt.datetime.fromtimestamp(cur).strftime("%Y-%m-%d") == m.group(1):
             return cur, True        # same day as the timed line above: keep that time, not noon
-        return dt.datetime.fromisoformat(m.group(1) + " 12:00").timestamp(), True
+        t = dt.datetime.fromisoformat(m.group(1) + " 12:00").timestamp()
+        return (cur, False) if cur and t < cur - 3600 else (t, True)
     m = CLOCK_RE.search(raw)
     if m and cur:
         base = dt.datetime.fromtimestamp(cur)
@@ -71,6 +75,15 @@ def _stamp(raw, cur):
             t += dt.timedelta(days=1)
         return t.timestamp(), True
     return cur, False
+
+
+def _head(path):
+    """First bytes of a file: if they change, the log was rewritten or rotated, not appended to."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(256)
+    except OSError:
+        return None
 
 
 def _read_tail(path, size):
@@ -90,11 +103,30 @@ def _lines_with_time(path, force_undated=False):
     except OSError:
         return {"lines": [], "undated": False, "mtime": None}
     key = (path, st.st_mtime, st.st_size, force_undated)
-    if _cache.get(path, (None,))[0] == key:
-        return _cache[path][1]
+    old = _cache.get(path)
+    if old and old[0] == key:
+        return old[1]
     now = time.time()
     out, cur = [], None
-    raws = _read_tail(path, st.st_size)
+    if (old and not force_undated and not old[1]["undated"] and len(old) > 2
+            and old[0][3] == force_undated and st.st_size > old[2]["off"] and _head(path) == old[2]["head"]):
+        # the log grew: parse only the new lines (git-autopush.log is MBs and changes every minute)
+        with open(path, "rb") as f:
+            f.seek(old[2]["off"])
+            chunk = f.read()
+        cut = chunk.rfind(b"\n") + 1
+        raws = chunk[:cut].decode("utf-8", "replace").splitlines()
+        off = old[2]["off"] + cut
+        cur = old[2]["cur"]
+        out = [l for l in old[1]["lines"] if now - l[0] <= 9 * 86400]
+    else:
+        with open(path, "rb") as f:
+            if st.st_size > 6_000_000:
+                f.seek(st.st_size - 6_000_000)
+            chunk = f.read()
+        cut = chunk.rfind(b"\n") + 1 or len(chunk)
+        raws = chunk.decode("utf-8", "replace").splitlines()
+        off = st.st_size - len(chunk) + cut
     if force_undated:
         res = {"lines": [(st.st_mtime, r, False) for r in raws[-2000:]], "undated": True, "mtime": st.st_mtime}
         _cache[path] = (key, res)
@@ -114,7 +146,9 @@ def _lines_with_time(path, force_undated=False):
     res = {"lines": out, "undated": False, "mtime": st.st_mtime}
     if not out:
         res = {"lines": [(st.st_mtime, r, False) for r in raws[-2000:]], "undated": True, "mtime": st.st_mtime}
-    _cache[path] = (key, res)
+        _cache[path] = (key, res)
+        return res
+    _cache[path] = (key, res, {"off": off, "cur": cur, "head": _head(path)})
     return res
 
 
@@ -143,6 +177,8 @@ def _logs(cfg, log):
 def _agg(k, hits):
     if k["agg"] == "count":
         return len(hits)
+    if k["agg"] == "occ":           # every match on every line
+        return sum(len(k["re"].findall(m.string)) for m in hits)
     if k["agg"] == "items":
         return sum(len([x for x in m.group(1).split(",") if x.strip(" '\"")]) for m in hits)
     return sum(int(m.group(1)) for m in hits)
@@ -164,6 +200,8 @@ def log_kpis(label, log):
         e = {"name": k["name"]}
         if k.get("alert"):
             e["alert"] = True
+        if k.get("needs"):          # something waiting for you: counts toward "Need attention"
+            e["needs"] = True
         if k.get("after"):          # matches since the last line matching "after" (one report's findings)
             ar = re.compile(k["after"])
             idx = [i for i, (_, l, _) in enumerate(lines) if ar.search(l)]
@@ -218,6 +256,7 @@ def log_kpis(label, log):
 # ---------- run ledger from launchd's run counter ----------
 _state = {}
 _lock = threading.Lock()
+_ledger_cache = {}
 
 
 def _runs_counter(label):
@@ -225,7 +264,7 @@ def _runs_counter(label):
     r = re.search(r"^\s*runs = (\d+)", out, re.M)
     e = re.search(r"^\s*last exit code = (\S+)", out, re.M)
     st = re.search(r"^\s*state = (\S+)", out, re.M)
-    return (int(r.group(1)) if r else None), (e.group(1) if e else None), bool(st and st.group(1) == "running")
+    return (int(r.group(1)) if r else None), (e.group(1) if e else None), bool(st and st.group(1) != "not")   # "running", "spawn", "xpcproxy": not ended yet
 
 
 def _poll(labels_fn):
@@ -234,6 +273,12 @@ def _poll(labels_fn):
     os.makedirs(DATA, exist_ok=True)
     first = True
     pending = {}                       # label -> [start times of runs not yet finished]
+    sfile = os.path.join(DATA, "counters.json")
+    try:                               # counters from before a restart, so runs in the gap are still counted
+        if time.time() - os.path.getmtime(sfile) < 86400:
+            _state.update(json.load(open(sfile)))
+    except (OSError, ValueError):
+        pass
     while True:
         try:
             events = []
@@ -246,6 +291,8 @@ def _poll(labels_fn):
                     continue
                 prev = _state.get(label)
                 _state[label] = runs
+                if prev is not None and runs < prev:   # reloaded or rebooted: the counter started again from 0
+                    prev = 0
                 if prev is not None and runs > prev:
                     n = min(runs - prev, 500)
                     # runs that started and ended between two polls: only the newest has a known exit code
@@ -258,6 +305,9 @@ def _poll(labels_fn):
                 with _lock, open(LEDGER, "a") as f:
                     for e in events:
                         f.write(json.dumps(e) + "\n")
+            with open(sfile + ".tmp", "w") as f:
+                json.dump(_state, f)
+            os.replace(sfile + ".tmp", sfile)
             if first:
                 first = False
                 with open(os.path.join(DATA, "started"), "a") as f:
@@ -278,6 +328,9 @@ def ledger_counts():
         lines = open(LEDGER).read().splitlines()
     except OSError:
         lines = []
+    key = (len(lines), int(now // 60))     # same ledger in the same minute: same answer
+    if _ledger_cache.get("key") == key:
+        return _ledger_cache["val"]
     keep = []
     for l in lines:
         try:
@@ -303,6 +356,7 @@ def ledger_counts():
         since = float(open(os.path.join(DATA, "started")).readline())
     except (OSError, ValueError):
         since = now
+    _ledger_cache.update(key=key, val=(out, since))
     return out, since
 
 

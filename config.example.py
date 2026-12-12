@@ -2,6 +2,7 @@
 import re
 K = lambda name, rx, agg="sum", **kw: dict({"name": name, "re": re.compile(rx), "agg": agg}, **kw)
 A = lambda name, rx, agg="sum", **kw: K(name, rx, agg, alert=True, **kw)   # a value above 0 is a problem (red)
+N = lambda name, rx, agg="sum", **kw: K(name, rx, agg, needs=True, **kw)   # a value above 0 waits for you (gold)
 
 # launchd labels this monitor shows and may act on (prefix match).
 LABEL_PREFIX = "com.example"
@@ -23,6 +24,12 @@ GROWTH = {"com.example.daily-report"}
 
 # Exit codes that do not mean "broken": label -> {code: (status shown, plain reason)}.
 EXIT_MEANING = {"com.example.audit": {1: ("idle", "The audit found problems (see the count).")}}
+
+# Kill files: label -> files; while one exists the card says "Paused (switched off on purpose)", not failed.
+PAUSE_FILES = {"com.example.outreach": ["~/outreach/KILL"]}
+
+# Folder -> label: headless Claude runs started from that folder are shown under that job.
+CWD_JOBS = {"~/outreach": "com.example.outreach"}
 
 # Optional markdown file with a table or bold labels, used for each job's description.
 REGISTER = ""

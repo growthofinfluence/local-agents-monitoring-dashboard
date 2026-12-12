@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GOI Agents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#f4f5f9; --panel:#ffffff; --panel2:#f9fafc; --line:#e6e8ef; --ink:#0D1B4B; --body:#4a5068; --muted:#8a90a6;
@@ -151,8 +153,9 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 .jc .top{display:flex;gap:9px;align-items:center}
 .jc .top{align-items:flex-start}
 .jc .top .dot{margin-top:6px}
-.jc .top .nm{font-weight:700;color:var(--ink);flex:1;min-width:0;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.jc .top .nm{font-weight:700;color:var(--ink);flex:1;min-width:0;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .jc .qa{opacity:.35}.jc:hover .qa{opacity:1}
+.kp.one{grid-template-columns:1fr}
 .jc .meta{font-size:12px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
 .jc .meta b{color:var(--body);font-weight:600}
 .kp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -161,6 +164,15 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 .kp .t .w{font-size:11px;color:var(--ink);font-weight:700;letter-spacing:.02em;line-height:1.3}
 .kp .t.alert{background:var(--fail-soft)} .kp .t.alert .v,.kp .t.alert .w{color:var(--fail)}
 .why.late{color:var(--gold)}
+.pill{display:inline-block;vertical-align:1px;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:1px 7px;border-radius:50px;white-space:nowrap;background:var(--panel2);color:var(--muted)}
+.pill.ok{background:var(--run-soft);color:var(--run)} .pill.run{background:var(--run);color:#fff}
+.pill.bad{background:var(--fail);color:#fff} .pill.me{background:var(--gold);color:#0D1B4B} .pill.off{background:var(--gold-soft);color:#b5760a}
+.need{font-size:12.5px;font-weight:600;line-height:1.35;border-radius:10px;padding:6px 10px}
+.need.bad{background:var(--fail-soft);color:var(--fail)} .need.me{background:var(--gold-soft);color:#9a6408} .need.calm{background:var(--panel2);color:var(--muted);font-weight:500}
+@media (prefers-color-scheme: dark){.need.me{color:var(--gold)} .pill.off{color:var(--gold)}}
+.kp .t.me{background:var(--gold-soft)}
+.kp .t .v small{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
+.jc .foot2{font-size:11.5px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
 .kp .t .v{font-size:26px;font-weight:700;color:var(--ink);line-height:1.15;font-variant-numeric:tabular-nums}
 .kp .t:not(.key) .v{font-size:20px}
 .kp .t .u{font-size:11.5px;color:var(--muted)} .kp .t .u b{color:var(--body)}
@@ -194,11 +206,11 @@ pre.log .e{color:#ff8f8f} pre.log .ok{color:#7fe0b2}
 <main>
   <div class="err-banner" id="err">Lost contact with the monitor server. Retrying…</div>
   <div class="kpis">
-    <div class="kpi run" data-k="running"><div class="n" id="k-run">–</div><div class="l">Jobs running now</div></div>
-    <div class="kpi" data-k="sessions"><div class="n" id="k-ses">–</div><div class="l">Claude sessions</div></div>
-    <div class="kpi fail" data-k="failed"><div class="n" id="k-fail">–</div><div class="l">Need attention</div></div>
-    <div class="kpi" data-k="all"><div class="n" id="k-all">–</div><div class="l">Scheduled jobs</div></div>
-    <div class="kpi" data-k="cost"><div class="n" id="k-cost">–</div><div class="l">Agent spend today</div></div>
+    <div class="kpi run" data-k="running"><div class="n" id="k-run">…</div><div class="l">Jobs running now</div></div>
+    <div class="kpi" data-k="sessions"><div class="n" id="k-ses">…</div><div class="l">Claude sessions</div></div>
+    <div class="kpi fail" data-k="failed"><div class="n" id="k-fail">…</div><div class="l">Need attention</div></div>
+    <div class="kpi" data-k="all"><div class="n" id="k-all">…</div><div class="l">Scheduled jobs</div></div>
+    <div class="kpi" data-k="cost"><div class="n" id="k-cost">…</div><div class="l">Agent spend today</div></div>
   </div>
 
   <h2 id="live-h">Live now <span class="count" id="live-count"></span></h2>
@@ -240,22 +252,25 @@ let S=null, fetchedAt=0, view=(()=>{try{return localStorage.getItem("goiView")||
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function dur(s){s=Math.max(0,Math.round(s));if(s<60)return s+"s";const m=Math.floor(s/60);if(m<60)return m+"m "+String(s%60).padStart(2,"0")+"s";const h=Math.floor(m/60);if(h<48)return h+"h "+String(m%60).padStart(2,"0")+"m";return Math.floor(h/24)+"d "+(h%24)+"h"}
 function ago(ts){if(!ts)return "never";const s=Date.now()/1000-ts;if(s<60)return "just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";return Math.floor(s/86400)+" d ago"}
-function until(ts){if(!ts)return "–";const s=ts-Date.now()/1000;if(s<=30)return "due now";if(s<3600)return "in "+Math.ceil(s/60)+" min";if(s<86400){const d=new Date(ts*1000);return (new Date().getDate()===d.getDate()?"":"tmrw ")+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}return new Date(ts*1000).toLocaleDateString([], {weekday:"short",day:"numeric"})+" "+new Date(ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}
+function until(ts){if(!ts)return "not scheduled";const s=ts-Date.now()/1000;if(s<=30)return "due now";if(s<3600)return "in "+Math.ceil(s/60)+" min";if(s<86400){const d=new Date(ts*1000);return (new Date().toDateString()===d.toDateString()?"":"tomorrow ")+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}return new Date(ts*1000).toLocaleDateString([], {weekday:"short",day:"numeric"})+" "+new Date(ts*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}
 const statusCls=s=>s.replace(" ","");
 const nowS=()=>Date.now()/1000, drift=()=>S?nowS()-fetchedAt:0;
 
 async function load(){
   if(busy)return;busy=true;
-  try{const r=await fetch("/api/state",{cache:"no-store"});S=await r.json();fetchedAt=nowS();$("#err").style.display="none";render();}
+  let ok=false;
+  try{const r=await fetch("/api/state",{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);S=await r.json();fetchedAt=nowS();ok=true;$("#err").style.display="none";}
   catch(e){$("#err").style.display="block";}
-  finally{busy=false}
+  busy=false;
+  if(ok){try{render()}catch(e){console.error("render",e);toast("Display error: "+e.message,true)}}
 }
 function jobsFiltered(){
   const q=filt.q.toLowerCase();
   return S.jobs.filter(j=>{
     if(filt.area!=="All"&&j.area!==filt.area)return false;
     if(filt.s==="off"&&!(j.status==="paused"||j.status==="disabled"||j.status==="not loaded"))return false;
-    if(!["all","off"].includes(filt.s)&&j.status!==filt.s)return false;
+    if(filt.s==="needs"){if(!needsMe(j))return false}
+    else if(!["all","off"].includes(filt.s)&&j.status!==filt.s)return false;
     if(q&&!(j.name+" "+j.label+" "+j.note+" "+j.script+" "+j.area).toLowerCase().includes(q))return false;
     return true;});
 }
@@ -270,13 +285,13 @@ function render(){
   const byJob={};S.sessions.forEach(x=>{if(x.job)(byJob[x.job]=byJob[x.job]||[]).push(x)});
   const liveG=[],liveA=[];
   run.forEach(j=>{const s=(byJob[j.label]||[])[0];const h=`<div class="lcard" data-l="${esc(j.label)}"><div class="t"><span class="nm">${esc(j.name)}</span><span class="el" data-since="${j.running_for??""}">${j.running_for!=null?dur(j.running_for):"running"}</span></div>
-    <div class="sub"><span class="tag g">job</span> ${esc(j.area)} · ${esc(j.schedule)}${s&&s.model?" · "+esc(s.model.replace("claude-","")):""}</div>
+    <div class="sub"><span class="tag g">job</span> ${esc(j.area)}${j.running_for!=null?" · started "+started(j.running_for):""}${s&&s.model?" · "+esc(s.model.replace("claude-","")):""}</div>
     <div class="mini" style="margin-top:7px"><span>${liveK(j)}</span></div>${j.self?"":`<div class="acts"><button class="btn sm danger" data-act="stop" data-label="${esc(j.label)}">${j.schedule==="always on"?"↻ Restart":"■ Stop this run"}</button><button class="btn sm" data-act="pause" data-label="${esc(j.label)}">⏸ Pause job</button></div>`}</div>`;(j.group==="growth"?liveG:liveA).push(h)});
-  S.sessions.filter(x=>!x.job&&x.kind!=="interactive").forEach(x=>{liveA.push(`<div class="lcard"><div class="t"><span class="nm">Headless Claude run</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
-    <div class="sub"><span class="tag">${esc(x.kind)}</span> started ${started(x.elapsed)} · pid ${x.pid}</div><div class="sub">${esc(x.cwd||"")}</div><div class="task">${esc(x.task||"")}</div><div class="acts"><button class="btn sm danger" data-act="session_stop" data-pid="${x.pid}" data-kind="${esc(x.kind)}">■ End session</button></div></div>`)});
+  S.sessions.filter(x=>!x.job&&x.kind!=="interactive").forEach(x=>{const fold=(x.cwd||"").split("/").filter(Boolean).pop()||"";liveA.push(`<div class="lcard"><div class="t"><span class="nm">${esc(x.task?x.task.slice(0,70):"Claude run without a job"+(fold?" in "+fold:""))}</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
+    <div class="sub"><span class="tag">Claude run</span> started ${started(x.elapsed)}${fold&&x.task?" · "+esc(fold):""}</div><div class="acts"><button class="btn sm danger" data-act="session_stop" data-pid="${x.pid}" data-kind="${esc(x.kind)}">■ End session</button></div></div>`)});
   const ses=S.sessions.filter(x=>!x.job&&x.kind==="interactive").sort((a,b)=>a.elapsed-b.elapsed);
   $("#ses").innerHTML=ses.map(x=>`<div class="lcard inter"><div class="t"><span class="nm" title="${esc(x.title)}">${esc(x.title)}</span><span class="el" data-since="${x.elapsed}">${dur(x.elapsed)}</span></div>
-    <div class="sub"><span class="tag">${x.state==="busy"?"working":esc(x.state||"open")}</span> started ${started(x.elapsed)} · pid ${x.pid}</div><div class="sub">${esc(x.cwd||"")}</div>
+    <div class="sub"><span class="tag">${x.state==="busy"?"working":esc(x.state||"open")}</span> started ${started(x.elapsed)}${x.cwd?" · "+esc(x.cwd.split("/").filter(Boolean).pop()||""):""}</div>
     <div class="task">${esc(x.last_prompt?"Last asked: "+x.last_prompt:"")}</div><div class="acts"><button class="btn sm danger" data-act="session_stop" data-pid="${x.pid}" data-kind="${esc(x.kind)}">■ End session</button></div></div>`).join("")||`<div class="empty">No Claude Code sessions open.</div>`;
   $("#ses-count").textContent=ses.length;
   $("#live-g").innerHTML=liveG.join("")||`<div class="empty">No growth job running this minute.</div>`;
@@ -305,9 +320,9 @@ function render(){
       <span class="nm">${esc(j.name)}</span><span class="c muted">${esc(j.schedule)}</span>
       <span class="c">${j.status==="running"?'<b style="color:var(--run)">running</b>':ago(j.last)}</span>
       <span class="c c4">${j.status==="paused"?'<b style="color:var(--gold)">paused</b>':j.status==="disabled"?'<span class="muted">off</span>':until(j.next)}</span>
-      <span class="c c5 cost">${j.cost_today?"$"+j.cost_today.toFixed(2):'<span class="muted">–</span>'}</span>
+      <span class="c c5 cost">${j.cost_today?"$"+j.cost_today.toFixed(2):""}</span>
       <span class="ll ${bad||j.overdue?"err":""}">${bad?esc(j.reason||"last run failed"):j.overdue?"overdue":liveK(j)}</span>
-      <span class="qa">${quick(j)}</span></div>`})});
+      <span class="qa">${quick(j,true)}</span></div>`})});
   $("#table").innerHTML=js.length?h:`<div class="empty">No job matches.</div>`;
   let ch="";
   if(sortBy==="busy"){["0","1"].forEach(G=>{const l=inGrp(G);if(l.length)ch+=sectHead(G,l,"sect")+l.sort((a,b)=>busyScore(b)-busyScore(a)).map(card).join("")})}
@@ -315,7 +330,7 @@ function render(){
     if(G!==lastC){lastC=G;ch+=sectHead(G,inGrp(G),"sect")}
     const list=groups[gk].sort((a,b)=>order[a.status]-order[b.status]||busyScore(b)-busyScore(a));
     ch+=`<div class="cgrp"><span>${esc(g)} · ${list.length}</span></div>`+list.map(card).join("")})}
-  if(partial())ch+=`<div class="cgrp" style="text-transform:none;letter-spacing:0;font-weight:500">Each card shows what the job achieved, read from its own log: counts for the last 24 hours and 7 days, or a latest reading with its age. The gold-edged tile is the headline. Jobs that write no countable result show runs that finished without error, counted by the monitor's run ledger, which started ${new Date(S.ledger_since*1000).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, so they say "since" until a full week is in.</div>`;
+  if(false)ch+=`<div class="cgrp" style="text-transform:none;letter-spacing:0;font-weight:500">Each card shows what the job achieved, read from its own log: counts for the last 24 hours and 7 days, or a latest reading with its age. The gold-edged tile is the headline. Jobs that write no countable result show runs that finished without error, counted by the monitor's run ledger, which started ${new Date(S.ledger_since*1000).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, so they say "since" until a full week is in.</div>`;
   $("#cards").innerHTML=js.length?ch:`<div class="empty">No job matches.</div>`;
   $("#cards").style.display=view==="cards"?"grid":"none";$("#table").style.display=view==="table"?"block":"none";
   // next
@@ -329,45 +344,70 @@ function render(){
 }
 function started(el){const d=new Date(Date.now()-el*1000);const t=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
   return el<86400&&d.getDate()===new Date().getDate()?"today "+t:d.toLocaleDateString([],{weekday:"short",day:"numeric",month:"short"})+" "+t}
-const fmt=n=>n==null?"–":n>=10000?(n/1000).toFixed(0)+"k":n>=1000?(n/1000).toFixed(1)+"k":String(n);
-const money=n=>n?"$"+(n>=100?n.toFixed(0):n.toFixed(2)):"–";
+const fmt=n=>n==null?"none":n>=10000?(n/1000).toFixed(0)+"k":n>=1000?(n/1000).toFixed(1)+"k":String(n);
+const exact=n=>n==null?"none":Number(n).toLocaleString();
+const money=n=>n?"$"+(n>=100?n.toFixed(0):n.toFixed(2)):"$0";
 function partial(){return S&&S.ledger_since&&(nowS()-S.ledger_since)<7*86400}
 function sinceTxt(){return new Date(S.ledger_since*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
 function sinceDay(){const d=new Date(S.ledger_since*1000);return d.toLocaleDateString([],{day:"numeric",month:"short"})}
-function liveK(j){const a=j.activity,k=a.kpis&&a.kpis[0];if(!k)return `runs <b>${fmt(a.runs24)}</b> in 24 h`;
-  return k.snap?`${esc(k.name)} <b>${fmt(k.d24)}</b> (latest)`:`${esc(k.name)} <b>${fmt(k.d24)}</b> in 24 h · <b>${fmt(k.d7)}</b> in 7 days`}
-function alertK(x){return x.alert&&(x.snap?(x.d24||0):(x.d24||0))>0}
-function needsMe(j){return j.status==="failed"||j.overdue||(j.activity.kpis||[]).some(alertK)}
-function keyK(j){const a=j.activity;if(a.kpis&&a.kpis.length)return {name:a.kpis[0].name,d24:a.kpis[0].d24,d7:a.kpis[0].d7};
-  return {name:"runs",d24:a.runs24,d7:a.runs7}}
-function busyScore(j){const a=j.activity,k=a.kpis[0];return (k&&!k.snap?(k.d7||0)*3:0)+(a.runs7||0)+a.cost7*5}
+const isAlert=x=>x.alert&&(x.d24||0)>0, isNeed=x=>x.needs&&(x.d24||0)>0;
+function headK(j){const ks=j.activity.kpis||[];return ks.find(x=>!x.alert)||null}
+function liveK(j){const k=headK(j),a=j.activity;if(!k)return `runs <b>${fmt(a.runs24)}</b> in 24 h`;
+  if(k.d24==null)return `${esc(k.name)}: no reading yet`;
+  return k.snap?`${esc(k.name)} <b>${fmt(k.d24)}</b>`:`${esc(k.name)} <b>${fmt(k.d24)}</b> in 24 h · <b>${fmt(k.d7)}</b> in 7 d`}
+function alertK(x){return isAlert(x)}
+function needsMe(j){if(j.status==="paused")return false;return j.status==="failed"||j.overdue||(j.activity.kpis||[]).some(x=>isAlert(x)||isNeed(x))}
+function keyK(j){const k=headK(j),a=j.activity;return k?{name:k.name,d24:k.d24,d7:k.d7}:{name:"runs",d24:a.runs24,d7:a.runs7}}
+function busyScore(j){const a=j.activity,k=headK(j);return (k&&!k.snap?(k.d7||0)*3:0)+(a.runs7||0)+a.cost7*5}
 function agoT(t){return t?ago(t):""}
-function tile(x,i){const stale=x.snap&&x.at&&nowS()-x.at>8*86400, cl=`t ${i?"":"key"} ${alertK(x)?"alert":""}`;
-  const w=`<div class="w" title="${esc(x.name)}">${esc(x.name)}</div>`;
-  if(x.snap)return `<div class="${cl}" ${stale?'style="opacity:.6"':""}>${w}<div class="v">${fmt(x.d24)}</div><div class="u">${stale?"old reading":"latest reading"}${x.at?" · "+agoT(x.at):""}</div></div>`;
-  if(x.d24==null&&x.d7==null)return `<div class="${cl}">${w}<div class="v">–</div><div class="u">no count yet</div></div>`;
-  return `<div class="${cl}">${w}<div class="v">${fmt(x.d24)} <span class="u">in 24 h</span></div><div class="u"><b>${fmt(x.d7)}</b> in 7 days</div></div>`;
-}
+function pill(j){
+  if(j.status==="paused")return `<span class="pill off">Paused</span>`;
+  if(j.status==="not loaded")return `<span class="pill off">Off</span>`;
+  if(j.status==="failed")return `<span class="pill bad">Failed</span>`;
+  if(j.overdue||(j.activity.kpis||[]).some(isAlert))return `<span class="pill bad">Problem</span>`;
+  if((j.activity.kpis||[]).some(isNeed))return `<span class="pill me">Needs me</span>`;
+  if(j.status==="running")return `<span class="pill run">Running</span>`;
+  return `<span class="pill ok">OK</span>`}
+function needLine(j){
+  const ks=j.activity.kpis||[], bad=[], me=[];
+  if(j.status==="paused")return j.reason?`<div class="need calm">${esc(j.reason)}</div>`:"";
+  if(j.status==="failed")bad.push(j.reason||("Last run failed"+(j.exit!=null?" (error "+j.exit+")":"")));
+  if(j.overdue)bad.push(j.reason&&j.status!=="failed"?j.reason:"Missed its run: last ran "+ago(j.last));
+  ks.filter(isAlert).forEach(x=>bad.push(`${exact(x.d24)} ${x.name}${x.snap?"":" in 24 h"}`));
+  ks.filter(x=>isNeed(x)&&x!==headK(j)).forEach(x=>me.push(`${exact(x.d24)} ${x.name}`));   // the headline tile already says it
+  if(bad.length)return `<div class="need bad">${esc(bad.slice(0,2).join(" · "))}</div>`;
+  if(me.length)return `<div class="need me">${esc(me.slice(0,2).join(" · "))}</div>`;
+  if(j.status==="paused"&&j.reason)return `<div class="need calm">${esc(j.reason)}</div>`;
+  return ""}
+function tile(x,key){
+  const cls=`t ${key?"key":""} ${isAlert(x)?"alert":isNeed(x)?"me":""}`, w=`<div class="w" title="${esc(x.name)}">${esc(x.name)}</div>`;
+  if(x.d24==null&&x.d7==null)return `<div class="${cls}">${w}<div class="u">no reading yet</div></div>`;
+  if(x.snap){const stale=x.at&&nowS()-x.at>8*86400;
+    return `<div class="${cls}" ${stale?'style="opacity:.6"':""}>${w}<div class="v">${fmt(x.d24)}${x.at?`<small>${stale?"old, ":""}${agoT(x.at)}</small>`:""}</div></div>`}
+  return `<div class="${cls}">${w}<div class="v">${fmt(x.d24)}<small>24 h</small><small>${fmt(x.d7)} in 7 d</small></div></div>`}
 function card(j){
-  const a=j.activity,bad=j.status==="failed",note=j.reason||"";
-  const est=a.runs_from==="ledger"&&partial();
-  let tiles;
-  if(a.kpis.length)tiles=a.kpis.slice(0,3).map(tile).join("");
-  else{const ok24=Math.max(0,(a.runs24||0)-a.fails24),ok7=Math.max(0,(a.runs7||0)-a.fails7),sick=a.fails24>0;
-    tiles=`<div class="t key ${sick?"bad":""}"><div class="w">Runs that finished without error</div><div class="v">${a.runs24?ok24+" of "+a.runs24:'<span class="u">no runs yet</span>'} ${a.runs24?'<span class="u">in 24 h</span>':""}</div><div class="u"><b>${a.runs7?ok7+" of "+a.runs7:"no runs"}</b> in 7 days${est?" (counted since "+sinceDay()+")":""}</div></div>`}
-  const chips=[];
-  if(a.cost7)chips.push(`<span>Claude spend <b>${money(a.cost24)}</b> in 24 h · <b>${money(a.cost7)}</b> in 7 days</span>`);
-  if(a.fails24&&a.kpis.length)chips.push(`<span class="bad">failed runs <b>${a.fails24}</b> in 24 h</span>`);
+  const a=j.activity, ks=a.kpis||[], head=headK(j);
+  let tiles=[];
+  if(head){tiles.push(tile(head,true));
+    // the need line already names problems: the second tile shows the next achievement
+    const second=ks.find(x=>x!==head&&!x.alert&&!x.needs&&(x.d24!=null||x.d7!=null))||ks.find(x=>x!==head&&!x.alert&&(x.d24!=null||x.d7!=null));
+    if(second)tiles.push(tile(second,false));}
+  else if(ks.length&&!ks.some(x=>isAlert(x))){tiles.push(`<div class="t key"><div class="w">No problems found</div><div class="v">0<small>${esc(ks[0].name)}</small></div></div>`)}
+  else if(!ks.length&&j.keep_alive&&j.running_for!=null){tiles.push(`<div class="t key"><div class="w">Up and running</div><div class="v">${dur(j.running_for)}</div></div>`)}
+  else if(!ks.length){const ok24=Math.max(0,(a.runs24||0)-a.fails24),ok7=Math.max(0,(a.runs7||0)-a.fails7),est=a.runs_from==="ledger"&&partial();
+    tiles.push(`<div class="t key ${a.fails24?"bad":""}"><div class="w">Runs that finished without error</div>${a.runs7?`<div class="v">${a.runs24?ok24+" of "+a.runs24:"0"}<small>24 h</small><small>${ok7} of ${a.runs7} in 7 d${est?" (since "+sinceDay()+")":""}</small></div>`:'<div class="u">no run yet</div>'}</div>`)}
+  const foot=[j.status==="running"?'<b style="color:var(--run)">running now</b>':"last "+ago(j.last)];
+  if(j.next&&j.status!=="paused"&&j.status!=="running")foot.push("next "+until(j.next));
+  if(a.cost24)foot.push("Claude "+money(a.cost24)+" today");
   return `<div class="jc ${statusCls(j.status)}" data-l="${esc(j.label)}">
-    <div class="top"><span class="dot ${statusCls(j.status)}"></span><span class="nm" title="${esc(j.name)}">${esc(j.name)}</span><span class="qa">${quick(j)}</span></div>
-    <div class="meta"><b>${esc(j.schedule)}</b>·<span>${j.status==="running"?'<b style="color:var(--run)">running now</b>':"last "+ago(j.last)}</span>${j.next&&j.status!=="paused"?"·<span>next "+until(j.next)+"</span>":""}${j.status==="paused"?'·<b style="color:var(--gold)">paused</b>':""}</div>
-    <div class="kp">${tiles}</div>
-    ${chips.length?`<div class="mini">${chips.join("")}</div>`:""}
-    ${bad?`<div class="why">${note?esc(note):"Last run failed"+(j.exit!=null?" (exit "+esc(j.exit)+")":"")+". Open the card for the log."}</div>`:note?`<div class="why late">${esc(note)}</div>`:""}
-    ${j.overdue?`<div class="why late">Overdue: should have run by now, last ran ${ago(j.last)}.</div>`:""}</div>`;
+    <div class="top"><span class="nm" title="${esc(j.name)}">${pill(j)} ${esc(j.name)}</span><span class="qa">${quick(j)}</span></div>
+    ${needLine(j)}
+    ${tiles.length?`<div class="kp ${tiles.length===1?"one":""}">${tiles.join("")}</div>`:""}
+    <div class="foot2" title="Schedule: ${esc(j.schedule)}">${foot.join(" · ")}</div></div>`;
 }
-function quick(j){
+function quick(j,full){
   if(j.self)return "";
+  if(!full)return `<button class="ib" title="Open log" data-act="log" data-label="${esc(j.label)}">≡</button>`;
   const b=[];
   if(j.status==="running")b.push(`<button class="ib danger" title="${j.schedule==="always on"?"Restart":"Stop this run"}" data-act="stop" data-label="${esc(j.label)}">■</button>`);
   else if(j.status==="paused"||j.status==="not loaded")b.push(`<button class="ib" title="Resume" data-act="resume" data-label="${esc(j.label)}">↺</button>`);
@@ -395,6 +435,7 @@ let pending=null;
 function toast(msg,bad){const t=$("#toast");t.textContent=msg;t.className="toast on"+(bad?" bad":"");clearTimeout(t._h);t._h=setTimeout(()=>t.className="toast",3200)}
 async function act(payload){
   try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json","X-GOI-Token":TOKEN},body:JSON.stringify(payload)});
+    if(r.status===403){toast("The monitor restarted. Reload the page, then press the button again.",true);return}
     const d=await r.json();toast(d.msg||(d.ok?"Done.":"Failed."),!d.ok);}catch(e){toast("Could not reach the monitor server.",true)}
   setTimeout(load,700);setTimeout(load,4500);
 }
@@ -415,23 +456,28 @@ function openDrawer(label,refresh){
   $("#d-tag").innerHTML=`<span class="tag ${j.status==="running"?"g":""}">${esc(j.status)}</span> <span class="tag" style="background:var(--panel2);color:var(--muted)">${esc(j.area)}</span>`;
   $("#d-title").textContent=j.name;$("#d-label").textContent=j.label;
   const ses=S.sessions.filter(s=>s.job===label);
-  const log=j.log_tail.map(l=>{const c=/error|fail|traceback|denied|timed out|skipped/i.test(l)?"e":(/exit 0|quiet|ok\b|done/i.test(l)?"ok":"");return `<span class="${c}">${esc(l)}</span>`}).join("\n");
+  const log=(drawerLog.label===label?drawerLog.lines:[]).map(l=>{const c=/error|fail|traceback|denied|timed out|skipped/i.test(l)?"e":(/exit 0|quiet|ok\b|done/i.test(l)?"ok":"");return `<span class="${c}">${esc(l)}</span>`}).join("\n");
   const A=j.activity, est=A.runs_from==="ledger"&&partial();
-  const rowsA=[["Runs"+(est?" (since "+sinceDay()+" "+sinceTxt()+")":""),A.runs24,A.runs7],...A.kpis.map(x=>x.snap?[x.name+" (latest reading)",fmt(x.d24),x.at?"read "+agoT(x.at):"–"]:[x.name,x.d24,x.d7])];
+  const rowsA=[["Runs"+(est?" (since "+sinceDay()+" "+sinceTxt()+")":""),A.runs24,A.runs7],...A.kpis.map(x=>x.snap?[x.name+" (latest reading)",exact(x.d24),x.at?"read "+agoT(x.at):""]:[x.name,x.d24,x.d7])];
   if(A.fails7)rowsA.push(["Failed runs",A.fails24,A.fails7]);
   if(A.cost7)rowsA.push(["Agent spend",money(A.cost24),money(A.cost7)]);
-  const actT=`<table class="act-t"><tr><th>Activity</th><th>Last 24 h</th><th>Last 7 days</th></tr>${rowsA.map(r=>`<tr><td>${esc(r[0])}</td><td>${typeof r[1]==="number"||r[1]==null?fmt(r[1]):r[1]}</td><td>${typeof r[2]==="number"||r[2]==null?fmt(r[2]):r[2]}</td></tr>`).join("")}</table>`;
+  const actT=`<table class="act-t"><tr><th>Activity</th><th>Last 24 h</th><th>Last 7 days</th></tr>${rowsA.map(r=>`<tr><td>${esc(r[0])}</td><td>${typeof r[1]==="number"||r[1]==null?exact(r[1]):r[1]}</td><td>${typeof r[2]==="number"||r[2]==null?exact(r[2]):r[2]}</td></tr>`).join("")}</table>`;
   const body=`<div class="btns">${drawerBtns(j)}</div>${actT}${j.note?`<div class="note">${esc(j.note)}</div>`:""}
   <dl class="kv"><dt>Schedule</dt><dd>${esc(j.schedule)}</dd><dt>Last run</dt><dd>${j.last?new Date(j.last*1000).toLocaleString()+" ("+ago(j.last)+")":"never"}</dd>
-  <dt>Next run</dt><dd>${until(j.next)}</dd><dt>Last exit</dt><dd>${j.exit===null?"–":j.exit===0?"0 (ok)":'<b style="color:var(--fail)">'+j.exit+"</b>"}</dd>
+  <dt>Next run</dt><dd>${until(j.next)}</dd>${j.reason?`<dt>Status</dt><dd>${esc(j.reason)}</dd>`:""}<dt>Last exit</dt><dd>${j.exit===null?"none yet":j.exit===0?"0 (ok)":'<b style="color:var(--fail)">'+j.exit+"</b>"}</dd>
   ${j.pid?`<dt>Running</dt><dd>pid ${j.pid}${j.running_for!=null?" for "+dur(j.running_for):""}</dd>`:""}
   ${ses.map(s=>`<dt>Claude</dt><dd>${esc(s.model||"default model")} · ${dur(s.elapsed)}<br><span class="muted">${esc(s.task)}</span></dd>`).join("")}
-  <dt>Spend today</dt><dd>${j.cost_today?"$"+j.cost_today.toFixed(2):"–"}</dd><dt>Script</dt><dd class="mono" style="font-size:12px">${esc(j.script)}</dd><dt>Log</dt><dd class="mono" style="font-size:12px">${esc(j.log)}</dd></dl>
-  <h3 style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);margin:0 0 8px">Last 30 log lines</h3><pre class="log mono">${log||"(empty log)"}</pre>`;
+  <dt>Spend today</dt><dd>${j.cost_today?"$"+j.cost_today.toFixed(2):"$0"}</dd><dt>Script</dt><dd class="mono" style="font-size:12px">${esc(j.script)}</dd><dt>Log</dt><dd class="mono" style="font-size:12px">${esc(drawerLog.label===label&&drawerLog.path?drawerLog.path:j.log)}</dd></dl>
+  <h3 style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);margin:0 0 8px">Latest log lines</h3><pre class="log mono">${drawerLog.label!==label?"loading…":log||"(empty log)"}</pre>`;
   const db=$("#d-body"), keep=refresh?db.scrollTop:0; db.innerHTML=body; db.scrollTop=keep;
   if(!refresh){$("#drawer").classList.add("open");$("#scrim").classList.add("open");db.scrollTop=0}
+  if(!refresh||nowS()-drawerLog.t>15)fetchLog(label);
   document.querySelectorAll(".row").forEach(r=>r.classList.toggle("sel",r.dataset.l===label));
 }
+let drawerLog={label:null,lines:[],path:"",t:0};
+async function fetchLog(label){drawerLog.t=nowS();
+  try{const r=await fetch("/api/log?label="+encodeURIComponent(label),{cache:"no-store"});const d=await r.json();
+    drawerLog={label,lines:d.lines||[],path:d.path||"",t:nowS()};if(openLabel===label)openDrawer(label,true)}catch(e){}}
 function closeDrawer(){openLabel=null;$("#drawer").classList.remove("open");$("#scrim").classList.remove("open");document.querySelectorAll(".row.sel").forEach(r=>r.classList.remove("sel"))}
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(b){e.stopPropagation();if(!b.disabled)onAct(b);return}
@@ -441,7 +487,7 @@ document.addEventListener("click",e=>{
   const v=e.target.closest("#view button");if(v){view=v.dataset.v;try{localStorage.setItem("goiView",view)}catch(_){};document.querySelectorAll("#view button").forEach(b=>b.classList.toggle("on",b===v));render();return}
   const o=e.target.closest("#sort button");if(o){sortBy=o.dataset.o;document.querySelectorAll("#sort button").forEach(b=>b.classList.toggle("on",b===o));render();return}
   const s=e.target.closest("#seg button");if(s){filt.s=s.dataset.s;document.querySelectorAll("#seg button").forEach(b=>b.classList.toggle("on",b===s));render();return}
-  const k=e.target.closest(".kpi");if(k){const m={running:"running",failed:"failed",all:"all"}[k.dataset.k];
+  const k=e.target.closest(".kpi");if(k){const m={running:"running",failed:"needs",all:"all"}[k.dataset.k];
     if(m){filt.s=m;document.querySelectorAll("#seg button").forEach(b=>b.classList.toggle("on",b.dataset.s===m));render();document.querySelector(".toolbar").scrollIntoView({behavior:"smooth"})}
     else if(k.dataset.k==="sessions")$("#sessions-h").scrollIntoView({behavior:"smooth"});return}
 });

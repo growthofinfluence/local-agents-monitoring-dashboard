@@ -39,6 +39,10 @@ REGISTER = getattr(_cfg, "REGISTER", "")
 GROWTH = set(getattr(_cfg, "GROWTH", set()))
 # label -> {exit code: (status, plain reason)}: exit codes that mean something other than "failed".
 EXIT_MEANING = getattr(_cfg, "EXIT_MEANING", {})
+# label -> [files]: while any of them exists the job is switched off on purpose (a kill file), not broken.
+PAUSE_FILES = getattr(_cfg, "PAUSE_FILES", {})
+# folder (with ~) -> label: headless Claude runs started from that folder belong to that job.
+CWD_JOBS = getattr(_cfg, "CWD_JOBS", {})
 # Settings with defaults; override any of them in config.py.
 LABEL_PREFIX = getattr(_cfg, "LABEL_PREFIX", "com.goi")           # launchd labels this monitor shows and may touch
 COSTS_DIR = os.path.expanduser(getattr(_cfg, "COSTS_DIR", "~/.agents-costs"))   # optional *.jsonl cost ledger
@@ -244,6 +248,7 @@ def browser_lock():
 SESSIONS_DIR = os.path.join(HOME, ".claude/sessions")
 PROJECTS_DIR = os.path.join(HOME, ".claude/projects")
 _title_cache = {}
+_sid_path = {}
 
 
 def _transcript_title(path):
@@ -286,9 +291,12 @@ def session_info(pid):
     title = prompt = ""
     sid = meta.get("sessionId")
     if sid:
-        for path in glob.glob(os.path.join(PROJECTS_DIR, "*", f"{sid}.jsonl")):
+        path = _sid_path.get(sid)
+        if not path or not os.path.exists(path):
+            path = next(iter(glob.glob(os.path.join(PROJECTS_DIR, "*", f"{sid}.jsonl"))), None)
+            _sid_path[sid] = path
+        if path:
             title, prompt = _transcript_title(path)
-            break
     if not title and prompt:
         title = prompt[:70] + ("…" if len(prompt) > 70 else "")
     if not title:
@@ -328,6 +336,8 @@ def claude_sessions(ps, job_pids):
                 cwd[cur] = l[1:].replace(HOME, "~")
         for o in out:
             o["cwd"] = cwd.get(o["pid"], "")
+            if not o["job"]:
+                o["job"] = next((lab for d, lab in CWD_JOBS.items() if o["cwd"].startswith(d)), None)
     out.sort(key=lambda x: x["elapsed"])
     return out
 
@@ -339,22 +349,43 @@ def state():
     cwin = kpis.costs_window(COSTS_DIR)
     jobs, job_pids = [], {}
     files = sorted(glob.glob(os.path.join(AGENTS_DIR, LABEL_PREFIX + "*.plist")))
+    plists = []
     for f in files:
         try:
-            p = plistlib.load(open(f, "rb"))
+            plists.append(plistlib.load(open(f, "rb")))
         except Exception:
             continue
+    # a log that several jobs write or read cannot tell when THIS job ran
+    uses = {}
+    for p in plists:
+        lab = p.get("Label")
+        own = {p.get("StandardOutPath"), p.get("StandardErrorPath")}
+        cfg = kpis.KPI.get(lab) or {}
+        own |= set(kpis._logs(cfg, p.get("StandardOutPath") or "")) if cfg else set()
+        for x in own:
+            if x:
+                uses.setdefault(os.path.expanduser(x), set()).add(lab)
+    shared = {x for x, labs in uses.items() if len(labs) > 1}
+    for p in plists:
         label = p.get("Label") or os.path.basename(f)[:-6]
         info = lc.get(label)
         log = p.get("StandardOutPath") or p.get("StandardErrorPath") or ""
         try:
-            last = os.path.getmtime(log) if log else None
-        except OSError:
-            last = None
-        lk = kpis.log_kpis(label, log) or {}
+            lk = kpis.log_kpis(label, log) or {}
+        except Exception as e:      # one bad KPI must never take the whole page down
+            lk = {"kpis": [{"name": "KPI could not be read", "d24": None, "d7": None, "err": str(e)[:120]}]}
         led = ledger.get(label, {"r24": 0, "r7": 0, "f24": 0, "f7": 0})
-        # last run = newest of: the launchd log, the job's own result log(s), the monitor's run ledger
-        last = max([x for x in (last, lk.get("mtime"), led.get("last")) if x] or [None]) if (last or lk.get("mtime") or led.get("last")) else None
+        # last run = newest of: the run ledger, and the job's logs that no other job shares
+        cands = [led.get("last")]
+        cfg = kpis.KPI.get(label) or {}
+        for x in {log} | (set(kpis._logs(cfg, log)) if cfg else set()):
+            x = os.path.expanduser(x) if x else x
+            if x and x not in shared:
+                try:
+                    cands.append(os.path.getmtime(x))
+                except OSError:
+                    pass
+        last = max([c for c in cands if c] or [None])
         pid = info["pid"] if info else None
         running_for = None
         if pid:
@@ -363,12 +394,14 @@ def state():
                 running_for = etime_seconds(ps[pid]["etime"])
         nxt = None
         if info is not None and label not in dis:
-            if p.get("StartInterval") and last and time.time() - last < 2 * int(p["StartInterval"]):
-                nxt = last + int(p["StartInterval"])   # only when the log is fresh: quiet jobs often log nothing
+            if p.get("StartInterval") and last:
+                iv = int(p["StartInterval"])
+                nxt = last + iv
+                if nxt < time.time():   # a long run or a quiet log: the next tick after now
+                    nxt = time.time() + iv - (time.time() - last) % iv
             elif p.get("StartCalendarInterval"):
                 n = next_calendar_run(p["StartCalendarInterval"], now)
                 nxt = n.timestamp() if n else None
-        lines = [l for l in tail(log, 30) if l.strip()]
         if label in dis:
             st = "paused"
         elif not info:
@@ -382,8 +415,17 @@ def state():
         reason = ""
         if st == "failed" and info and info["status"] in EXIT_MEANING.get(label, {}):
             st, reason = EXIT_MEANING[label][info["status"]]
+        kill = next((x for x in PAUSE_FILES.get(label, ()) if os.path.exists(os.path.expanduser(x))), None)
+        if kill and st in ("idle", "failed", "running"):
+            st, reason = "paused", f"Switched off on purpose ({os.path.basename(kill)} file). Not broken."
+        if st == "failed" and not reason and info:
+            reason = f"Last run ended with error code {info['status']}."
         overdue = False
-        if st in ("idle", "failed") and last and info is not None and label not in dis:
+        if st == "running" and running_for and not p.get("KeepAlive"):
+            limit = max(3 * int(p.get("StartInterval") or 0), 4 * 3600)
+            if running_for > limit:
+                overdue, reason = True, f"Running for {running_for // 3600} h, may be stuck."
+        elif st in ("idle", "failed") and last and info is not None and label not in dis:
             if p.get("StartInterval"):
                 overdue = time.time() - last > 3 * int(p["StartInterval"]) + 900
             elif p.get("StartCalendarInterval"):
@@ -402,16 +444,53 @@ def state():
             "label": label, "name": nice_name(label), "area": area_of(label), "group": "growth" if label in GROWTH else "admin", "status": st,
             "exit": info["status"] if info else None, "pid": pid, "running_for": running_for,
             "schedule": schedule_text(p), "reason": reason, "overdue": overdue, "last": last, "next": nxt, "log": log.replace(HOME, "~"),
-            "last_line": lines[-1][:300] if lines else "", "log_tail": lines[-30:],
+            "keep_alive": bool(p.get("KeepAlive")),
             "note": notes.get(label, ""), "cost_today": round(costs.get(label, 0), 2),
             "script": script.replace(HOME, "~")[:300], "self": label == SELF_LABEL, "activity": activity,
         })
     sessions = claude_sessions(ps, job_pids)
     return {
-        "now": time.time(), "host": os.uname().nodename,
+        "now": time.time(), "host": os.uname().nodename, "built": time.time(),
         "jobs": jobs, "sessions": sessions, "browser_lock": browser_lock(),
         "cost_today": round(sum(costs.values()), 2), "actions": recent_actions(), "ledger_since": since,
     }
+
+
+_built = {"json": None, "t": 0}
+_wake = threading.Event()
+
+
+def _builder():
+    """Builds the page data every 5 s in one thread, so any number of open tabs costs one build."""
+    while True:
+        try:
+            _built.update(json=json.dumps(state()), t=time.time())
+        except Exception as e:
+            _built["error"] = str(e)[:300]
+        _wake.wait(5)
+        _wake.clear()
+
+
+def cached_state():
+    if not _built["json"] or time.time() - _built["t"] > 60:
+        _built.update(json=json.dumps(state()), t=time.time())
+    return _built["json"]
+
+
+def job_log(label):
+    """Last 40 lines of the job's newest log (its launchd log or its own result log)."""
+    path = plist_path(label)
+    if not path:
+        return {"lines": [], "path": ""}
+    p = plistlib.load(open(path, "rb"))
+    log = p.get("StandardOutPath") or p.get("StandardErrorPath") or ""
+    cfg = kpis.KPI.get(label) or {}
+    cands = [x for x in {log, p.get("StandardErrorPath")} | (set(kpis._logs(cfg, log)) if cfg else set()) if x]
+    cands = [os.path.expanduser(x) for x in cands if os.path.exists(os.path.expanduser(x))]
+    if not cands:
+        return {"lines": [], "path": ""}
+    best = max(cands, key=os.path.getmtime)
+    return {"lines": [l for l in tail(best, 60) if l.strip()][-40:], "path": best.replace(HOME, "~")}
 
 
 # ---------- actions ----------
@@ -511,7 +590,10 @@ def do_action(a):
         log_action(f"paused {label}")
         return True, "Paused. It will not run again until you press Resume."
     if kind == "resume":
-        run(["launchctl", "enable", svc])
+        rc0, out0 = run(["launchctl", "enable", svc])
+        if rc0 != 0 or label in disabled_set():
+            log_action(f"resume {label} failed: {out0[:200]}")
+            return False, "macOS did not resume it: " + (out0[:160] or "unknown error")
         if not launchctl_list().get(label):
             rc, out = run(["launchctl", "bootstrap", f"gui/{UID}", path])
             if rc != 0 and "already" not in out.lower():
@@ -560,6 +642,7 @@ class H(BaseHTTPRequestHandler):
         try:
             n = min(int(self.headers.get("Content-Length") or 0), 4000)
             ok, msg = do_action(json.loads(self.rfile.read(n) or b"{}"))
+            _wake.set()             # rebuild the page data now, so the result shows at once
         except Exception as e:
             ok, msg = False, f"Error: {e}"
         self._send(200, json.dumps({"ok": ok, "msg": msg}), "application/json")
@@ -568,8 +651,15 @@ class H(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").split(":")[0]
         if host not in ("127.0.0.1", "localhost"):
             return self._send(403, "forbidden", "text/plain")
-        if self.path.startswith("/api/state"):
-            return self._send(200, json.dumps(state()), "application/json")
+        try:
+            if self.path.startswith("/api/state"):
+                return self._send(200, cached_state(), "application/json")
+            if self.path.startswith("/api/log"):
+                from urllib.parse import urlparse, parse_qs
+                label = (parse_qs(urlparse(self.path).query).get("label") or [""])[0]
+                return self._send(200, json.dumps(job_log(label)), "application/json")
+        except Exception as e:
+            return self._send(500, json.dumps({"error": str(e)[:300]}), "application/json")
         if self.path in ("/", "/index.html"):
             return self._send(200, open(os.path.join(HERE, "index.html"), encoding="utf-8").read().replace("%%TOKEN%%", TOKEN), "text/html; charset=utf-8")
         self._send(404, "not found", "text/plain")
@@ -577,4 +667,5 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     kpis.start_ledger(lambda: [os.path.basename(f)[:-6] for f in glob.glob(os.path.join(AGENTS_DIR, LABEL_PREFIX + "*.plist"))])
+    threading.Thread(target=_builder, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
