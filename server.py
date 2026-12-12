@@ -30,18 +30,19 @@ PORT = int(os.environ.get("GOI_MONITOR_PORT", "8787"))
 AGENTS_DIR = os.path.join(HOME, "Library/LaunchAgents")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
-    from config import AREAS, TITLES, REGISTER, GROWTH
-except ImportError:          # no config.py: generic defaults, see config.example.py
-    AREAS, TITLES, REGISTER, GROWTH = [], {}, "", set()
-
-try:
-    import config as _cfg
+    import config as _cfg    # private settings; see config.example.py for every name
 except ImportError:
     _cfg = None
+AREAS = getattr(_cfg, "AREAS", [])
+TITLES = getattr(_cfg, "TITLES", {})
+REGISTER = getattr(_cfg, "REGISTER", "")
+GROWTH = set(getattr(_cfg, "GROWTH", set()))
+# label -> {exit code: (status, plain reason)}: exit codes that mean something other than "failed".
+EXIT_MEANING = getattr(_cfg, "EXIT_MEANING", {})
 # Settings with defaults; override any of them in config.py.
 LABEL_PREFIX = getattr(_cfg, "LABEL_PREFIX", "com.goi")           # launchd labels this monitor shows and may touch
-COSTS_DIR = os.path.expanduser(getattr(_cfg, "COSTS_DIR", "~/.goi-funding-costs"))   # optional *.jsonl cost ledger
-BROWSER_LOCK = os.path.expanduser(getattr(_cfg, "BROWSER_LOCK", "~/.goi-browser-lock"))  # optional shared Chrome lock
+COSTS_DIR = os.path.expanduser(getattr(_cfg, "COSTS_DIR", "~/.agents-costs"))   # optional *.jsonl cost ledger
+BROWSER_LOCK = os.path.expanduser(getattr(_cfg, "BROWSER_LOCK", "~/.agents-browser-lock"))  # optional shared Chrome lock
 UID = os.getuid()
 TOKEN = secrets.token_urlsafe(24)
 SELF_LABEL = LABEL_PREFIX + ".agents-monitor"
@@ -89,12 +90,12 @@ def register_notes():
         if line.startswith("|"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if len(cells) >= 2:
-                for lab in re.findall(r"(com\.goi[\w.\-]*\w)", cells[0]):
+                for lab in re.findall("(" + re.escape(LABEL_PREFIX) + r"[\w.\-]*\w)", cells[0]):
                     if lab not in data:
                         txt = re.sub(r"`([^`]*)`", r"\1", cells[1])
                         data[lab] = re.sub(r"\*\*|\[\[|\]\]", "", txt)[:420]
             continue
-        for lab in re.findall(r"\*\*`?(com\.goi[\w.\-]*)`?\*\*", line):
+        for lab in re.findall(r"\*\*`?(" + re.escape(LABEL_PREFIX) + r"[\w.\-]*)`?\*\*", line):
             if lab in data:
                 continue
             txt = line.split("**", 2)[-1]
@@ -170,7 +171,8 @@ def schedule_text(p):
             if "Weekday" in it:
                 t = f"{days[int(it['Weekday'])]} {t}"
             if "Day" in it:
-                t = f"day {it['Day']} {t}"
+                mon = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+                t = f"{it['Day']} {mon[int(it['Month'])]} {t}" if "Month" in it else f"day {it['Day']} {t}"
             parts.append(t)
         more = f" +{len(items) - 6}" if len(items) > 6 else ""
         return ", ".join(parts) + more
@@ -217,8 +219,12 @@ def next_calendar_run(ci, now):
 def costs_today():
     out = {}
     today = dt.date.today().isoformat()
-    for f in glob.glob(os.path.join(COSTS_DIR, "*.jsonl")):
-        for line in tail(f, 4000):
+    for f in sorted(glob.glob(os.path.join(COSTS_DIR, "*.jsonl")))[-2:]:
+        try:
+            lines = open(f, encoding="utf-8", errors="replace").read().splitlines()   # whole file: tail() undercounted
+        except OSError:
+            continue
+        for line in lines:
             try:
                 e = json.loads(line)
             except ValueError:
@@ -345,6 +351,10 @@ def state():
             last = os.path.getmtime(log) if log else None
         except OSError:
             last = None
+        lk = kpis.log_kpis(label, log) or {}
+        led = ledger.get(label, {"r24": 0, "r7": 0, "f24": 0, "f7": 0})
+        # last run = newest of: the launchd log, the job's own result log(s), the monitor's run ledger
+        last = max([x for x in (last, lk.get("mtime"), led.get("last")) if x] or [None]) if (last or lk.get("mtime") or led.get("last")) else None
         pid = info["pid"] if info else None
         running_for = None
         if pid:
@@ -369,8 +379,16 @@ def state():
             st = "failed"
         else:
             st = "idle"
-        lk = kpis.log_kpis(label, log) or {}
-        led = ledger.get(label, {"r24": 0, "r7": 0, "f24": 0, "f7": 0})
+        reason = ""
+        if st == "failed" and info and info["status"] in EXIT_MEANING.get(label, {}):
+            st, reason = EXIT_MEANING[label][info["status"]]
+        overdue = False
+        if st in ("idle", "failed") and last and info is not None and label not in dis:
+            if p.get("StartInterval"):
+                overdue = time.time() - last > 3 * int(p["StartInterval"]) + 900
+            elif p.get("StartCalendarInterval"):
+                due = next_calendar_run(p["StartCalendarInterval"], dt.datetime.fromtimestamp(last))
+                overdue = bool(due and due.timestamp() < time.time() - 2 * 3600)
         from_log = lk.get("runs7") is not None
         activity = {
             "runs24": lk["runs24"] if from_log else led["r24"], "runs7": lk["runs7"] if from_log else led["r7"],
@@ -383,7 +401,7 @@ def state():
         jobs.append({
             "label": label, "name": nice_name(label), "area": area_of(label), "group": "growth" if label in GROWTH else "admin", "status": st,
             "exit": info["status"] if info else None, "pid": pid, "running_for": running_for,
-            "schedule": schedule_text(p), "last": last, "next": nxt, "log": log.replace(HOME, "~"),
+            "schedule": schedule_text(p), "reason": reason, "overdue": overdue, "last": last, "next": nxt, "log": log.replace(HOME, "~"),
             "last_line": lines[-1][:300] if lines else "", "log_tail": lines[-30:],
             "note": notes.get(label, ""), "cost_today": round(costs.get(label, 0), 2),
             "script": script.replace(HOME, "~")[:300], "self": label == SELF_LABEL, "activity": activity,
@@ -485,8 +503,11 @@ def do_action(a):
         keep = plistlib.load(open(path, "rb")).get("KeepAlive")
         return True, "Restarting." if keep else "Stopped this run. The schedule stays on."
     if kind == "pause":
-        run(["launchctl", "disable", svc])
+        rc1, out1 = run(["launchctl", "disable", svc])
         rc, out = run(["launchctl", "bootout", svc]) if lc else (0, "")
+        if rc1 != 0 or label not in disabled_set():
+            log_action(f"pause of {label} FAILED: {(out1 or out or '').strip()[:200]}")
+            return False, "macOS did not pause it: " + ((out1 or out or "").strip()[:160] or "unknown error")
         log_action(f"paused {label}")
         return True, "Paused. It will not run again until you press Resume."
     if kind == "resume":
@@ -532,7 +553,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         host = (self.headers.get("Host") or "").split(":")[0]
         if (host not in ("127.0.0.1", "localhost") or self.headers.get("Origin") not in ORIGINS
-                or not secrets.compare_digest(self.headers.get("X-GOI-Token") or "", TOKEN)):
+                or not secrets.compare_digest((self.headers.get("X-GOI-Token") or "").encode("utf-8", "replace"), TOKEN.encode())):
             return self._send(403, json.dumps({"ok": False, "msg": "forbidden"}), "application/json")
         if self.path != "/api/action":
             return self._send(404, "not found", "text/plain")

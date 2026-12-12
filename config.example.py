@@ -1,6 +1,7 @@
 """Copy to config.py (git-ignored) and edit. Everything here is optional."""
 import re
-K = lambda name, rx, agg="sum": {"name": name, "re": re.compile(rx), "agg": agg}
+K = lambda name, rx, agg="sum", **kw: dict({"name": name, "re": re.compile(rx), "agg": agg}, **kw)
+A = lambda name, rx, agg="sum", **kw: K(name, rx, agg, alert=True, **kw)   # a value above 0 is a problem (red)
 
 # launchd labels this monitor shows and may act on (prefix match).
 LABEL_PREFIX = "com.example"
@@ -20,6 +21,9 @@ TITLES = {"com.example.daily-report": "Sends the daily sales report to the team"
 # Every other job is shown under "Admin" (keeps your systems running). New jobs land in Admin.
 GROWTH = {"com.example.daily-report"}
 
+# Exit codes that do not mean "broken": label -> {code: (status shown, plain reason)}.
+EXIT_MEANING = {"com.example.audit": {1: ("idle", "The audit found problems (see the count).")}}
+
 # Optional markdown file with a table or bold labels, used for each job's description.
 REGISTER = ""
 
@@ -27,11 +31,17 @@ REGISTER = ""
 # "log": a path (or list of paths, or a pattern with * for the newest match) when the job logs somewhere other
 #        than its launchd StandardOutPath.
 # agg: "sum" adds group 1 of every match, "count" counts matching lines, "items" counts comma-separated names in
-#      group 1, "last" shows the latest value of group 1 as a reading with its age (a level, not activity).
-# after=regex on a KPI: count matches since the last line matching it (e.g. one report's findings).
-# Lines take their time from a date near the line start; undated lines take the time of the line above.
+#      group 1, "last" shows the latest value of group 1 as a reading with its age (a level, not activity),
+#      "lastsum" adds every number the regex finds on the latest matching line.
+# K(..., after=regex): count matches since the last line matching regex (e.g. one report's findings).
+# A(...) instead of K(...): a value above 0 turns the tile red and counts under "need attention".
+# Job options: "undated": True reads the log as one reading taken when the file was last written;
+#              "all_files": True with a * pattern reads every file changed in the last 8 days.
+# Lines take their time from a date in their first 40 characters; undated lines take the time of the line above.
+# Each run should write at least one dated line, or clock-only lines cannot tell one day from the next.
 KPI = {
     "com.example.daily-report": {"kpis": [K("reports sent", r"report sent", "count")]},
     "com.example.backup": {"log": "~/Library/Logs/example-backup.log", "kpis": [
-        K("backups saved", r"backup OK", "count"), K("size of last backup (MB)", r"size=(\d+)MB", "last")]},
+        A("failed backups", r"backup FAILED", "count"), K("backups saved", r"backup OK", "count"),
+        K("size of last backup (MB)", r"size=(\d+)MB", "last")]},
 }

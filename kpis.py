@@ -1,7 +1,7 @@
 """Activity numbers for the agents monitor: what each job achieved in the last 24 hours and 7 days.
 
 Two sources, both local to this Mac:
-1. Runs: a background thread reads launchd's own run counter (`launchctl print`, field "runs") for every com.goi job
+1. Runs: a background thread reads launchd's own run counter (`launchctl print`, field "runs") for every job
    every 30 seconds and appends each new run to ~/.goi-agents-monitor/runs.jsonl. That counts every job, even runs
    that last a second, but only from the moment the monitor started (2026-12-11), so early numbers say "since".
 2. Key KPIs: per-agent patterns over the dated lines of the job's own log (KPI below). Lines without a date take the
@@ -80,7 +80,7 @@ def _read_tail(path, size):
         return f.read().decode("utf-8", "replace").splitlines()
 
 
-def _lines_with_time(path):
+def _lines_with_time(path, force_undated=False):
     """{"lines": [(epoch, line, own)], "undated": bool, "mtime": float}, cached by mtime and size.
     Lines without their own time take the time of the last dated line above them. Lines before any date are
     dropped. A log with no dates at all is "undated": every line takes the file's modified time, and only
@@ -89,19 +89,25 @@ def _lines_with_time(path):
         st = os.stat(path)
     except OSError:
         return {"lines": [], "undated": False, "mtime": None}
-    key = (path, st.st_mtime, st.st_size)
+    key = (path, st.st_mtime, st.st_size, force_undated)
     if _cache.get(path, (None,))[0] == key:
         return _cache[path][1]
     now = time.time()
     out, cur = [], None
     raws = _read_tail(path, st.st_size)
+    if force_undated:
+        res = {"lines": [(st.st_mtime, r, False) for r in raws[-2000:]], "undated": True, "mtime": st.st_mtime}
+        _cache[path] = (key, res)
+        return res
     for raw in raws:
         try:
             t, own = _stamp(raw, cur)
         except (ValueError, OverflowError):
             t, own = cur, False
+        if own and t > now + 3600:   # a future date is content (a deadline), not when the line was written
+            t, own = cur, False
         if own:
-            t = min(t, now)          # a future date never counts as now-or-later
+            t = min(t, now)
             cur = t
         if t:
             out.append((t, raw, own))
@@ -115,6 +121,7 @@ def _lines_with_time(path):
 def _logs(cfg, log):
     """The job's log file(s). A pattern with * means: the newest matching file (e.g. a nightly report)."""
     import glob
+    all_recent = cfg.get("all_files", False)
     paths = cfg.get("log") or log
     paths = paths if isinstance(paths, (list, tuple)) else [paths]
     out = []
@@ -124,7 +131,9 @@ def _logs(cfg, log):
         p = os.path.expanduser(p)
         if "*" in p:
             hits = sorted(glob.glob(p))
-            if hits:
+            if all_recent:          # every file touched in the last 8 days (counts over several nightly logs)
+                out += [h for h in hits if time.time() - os.path.getmtime(h) < 8 * 86400]
+            elif hits:
                 out.append(hits[-1])
         else:
             out.append(p)
@@ -143,18 +152,18 @@ def log_kpis(label, log):
     cfg = KPI.get(label)
     if not cfg:
         return None
-    files = [_lines_with_time(p) for p in _logs(cfg, log)]
+    files = [_lines_with_time(p, cfg.get("undated", False)) for p in _logs(cfg, log)]
     if not any(f["lines"] for f in files):
         files = [{"lines": [], "undated": False, "mtime": None}]
     undated = all(f["undated"] for f in files if f["lines"]) and any(f["lines"] for f in files)
-    lines = sorted((l for f in files for l in f["lines"]), key=lambda x: x[0])
+    lines = [l for f in files for l in f["lines"]]      # file order (oldest file first): "after" and "last" follow it
     mtime = max((f["mtime"] or 0) for f in files) or None
     now = time.time()
-    res = {"kpis": [], "runs24": None, "runs7": None, "undated": undated}
+    res = {"kpis": [], "runs24": None, "runs7": None, "undated": undated, "mtime": mtime}
     for k in cfg["kpis"]:
         e = {"name": k["name"]}
-        if k.get("hint"):
-            e["hint"] = k["hint"]
+        if k.get("alert"):
+            e["alert"] = True
         if k.get("after"):          # matches since the last line matching "after" (one report's findings)
             ar = re.compile(k["after"])
             idx = [i for i, (_, l, _) in enumerate(lines) if ar.search(l)]
@@ -164,6 +173,15 @@ def log_kpis(label, log):
                 e["d7"] = e["d24"]
             else:
                 e.update(snap=True, d24=None, d7=None, at=None)
+            res["kpis"].append(e)
+            continue
+        if k["agg"] == "lastsum":   # latest line that matches: the sum of every number the regex finds on it
+            val, at = None, None
+            for t, l, own in lines:
+                ms = list(k["re"].finditer(l))
+                if ms:
+                    val, at = sum(int(m.group(1)) for m in ms), t
+            e.update(snap=True, d24=val, d7=val, at=at)
             res["kpis"].append(e)
             continue
         if k["agg"] == "last":      # latest reading in the log, whatever its age
@@ -184,7 +202,7 @@ def log_kpis(label, log):
             rr = re.compile(cfg["runs"])
             res["runs" + name] = sum(1 for l in win if rr.search(l))
         for i, k in enumerate(cfg["kpis"]):
-            if k["agg"] == "last" or k.get("after"):
+            if k["agg"] in ("last", "lastsum") or k.get("after"):
                 continue
             if undated:
                 res["kpis"][i]["d" + name] = None
@@ -206,18 +224,22 @@ def _runs_counter(label):
     out = subprocess.run(["launchctl", "print", f"gui/{UID}/{label}"], capture_output=True, text=True, timeout=5).stdout
     r = re.search(r"^\s*runs = (\d+)", out, re.M)
     e = re.search(r"^\s*last exit code = (\S+)", out, re.M)
-    return (int(r.group(1)) if r else None), (e.group(1) if e else None)
+    st = re.search(r"^\s*state = (\S+)", out, re.M)
+    return (int(r.group(1)) if r else None), (e.group(1) if e else None), bool(st and st.group(1) == "running")
 
 
 def _poll(labels_fn):
+    """A run is written to the ledger when it has ended, with that run's own exit code (launchd's "last exit
+    code" still shows the previous run while a new one is running)."""
     os.makedirs(DATA, exist_ok=True)
     first = True
+    pending = {}                       # label -> [start times of runs not yet finished]
     while True:
         try:
             events = []
             for label in labels_fn():
                 try:
-                    runs, last = _runs_counter(label)
+                    runs, last, running = _runs_counter(label)
                 except Exception:
                     continue
                 if runs is None:
@@ -225,8 +247,13 @@ def _poll(labels_fn):
                 prev = _state.get(label)
                 _state[label] = runs
                 if prev is not None and runs > prev:
-                    for _ in range(min(runs - prev, 500)):
-                        events.append({"t": time.time(), "label": label, "exit": last})
+                    n = min(runs - prev, 500)
+                    # runs that started and ended between two polls: only the newest has a known exit code
+                    events += [{"t": time.time(), "label": label, "exit": None} for _ in range(n - 1)]
+                    pending.setdefault(label, []).append(time.time())
+                if pending.get(label) and not running:
+                    for t0 in pending.pop(label):
+                        events.append({"t": t0, "label": label, "exit": last})
             if events:
                 with _lock, open(LEDGER, "a") as f:
                     for e in events:
@@ -261,7 +288,8 @@ def ledger_counts():
         if age > 8 * 86400:
             continue
         keep.append(l)
-        c = out.setdefault(e["label"], {"r24": 0, "r7": 0, "f24": 0, "f7": 0})
+        c = out.setdefault(e["label"], {"r24": 0, "r7": 0, "f24": 0, "f7": 0, "last": 0})
+        c["last"] = max(c["last"], e["t"])
         bad = e.get("exit") not in (None, "0", "(never", "(never exited)")
         if age <= 86400:
             c["r24"] += 1
